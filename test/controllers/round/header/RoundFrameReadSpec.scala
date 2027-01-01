@@ -127,7 +127,7 @@ class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] with SerialGroup {
             )(s"$where: the bar's menus not in the top bar")
           ).flatten
         }
-        seen.flatten must beEmpty
+        seen.flatten[String] must beEmpty
       }
     }
 
@@ -161,7 +161,7 @@ class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] with SerialGroup {
               s"$where: Status All ${item(None)}, not this round's ${tab.id}")
           ).flatten
         }
-        (t.all.exists(!_.active) must beTrue) and (seen.flatten must beEmpty)
+        (t.all.exists(!_.active) must beTrue) and (seen.flatten[String] must beEmpty)
       }
     }
 
@@ -204,7 +204,7 @@ class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] with SerialGroup {
               s"$where: a tab's own help line")
           ).flatten
         }
-        seen.flatten must beEmpty
+        seen.flatten[String] must beEmpty
       }
     }
 
@@ -260,7 +260,7 @@ class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] with SerialGroup {
         }
         // the other pages' Pages button as it was: one name
         val users = page(app, t.c.admin, s"/admin/users?contestId=${t.c.id}")
-        (seen.flatten must beEmpty) and (names(users).size === 0) and
+        (seen.flatten[String] must beEmpty) and (names(users).size === 0) and
           (users.select("body > nav.navbar #pages-menu .wlx-nav-label").size === 1)
       }
     }

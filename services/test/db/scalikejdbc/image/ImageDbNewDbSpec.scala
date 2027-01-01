@@ -50,7 +50,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
     //   rate=1, mon=13-001 → pageId=1  (A)
     //   rate=1, mon=13-002 → pageId=2  (B)
     //   rate=0, mon=01-001 → pageId=3  (C)
-    "return images in rate DESC, monument_id ASC, page_id ASC order" in new AutoRollbackDb {
+    "return images in rate DESC, monument_id ASC, page_id ASC order" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       import ids._
       val Seq(p1, p2, p3) = Unique.pageIds(3)
@@ -65,7 +65,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
 
     // Two images with rate=1; C (mon=01-001) < A (mon=13-001) alphabetically
     // so C must appear first when sorted monument_id ASC
-    "sort by monument_id ASC when rates are equal" in new AutoRollbackDb {
+    "sort by monument_id ASC when rates are equal" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       import ids._
       val Seq(p1, p2) = Unique.pageIds(2)
@@ -79,7 +79,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
     }
 
     // Two images same rate and monument_id → tie-break by page_id ASC
-    "sort by page_id ASC as tie-breaker within same rate and monument" in new AutoRollbackDb {
+    "sort by page_id ASC as tie-breaker within same rate and monument" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       import ids._
       val Seq(p1, p2) = Unique.pageIds(2)
@@ -92,7 +92,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
       result.map(_.image.pageId) === Seq(p1, p2)
     }
 
-    "respect LIMIT and OFFSET" in new AutoRollbackDb {
+    "respect LIMIT and OFFSET" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       import ids._
       val images = Unique.pageIds(5).zip(30 to 34).map { case (id, n) => img(id, s"13-0$n") }
@@ -109,7 +109,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
       result.map(_.image.pageId) === images.take(3).map(_.pageId)
     }
 
-    "return empty list when no selections exist for the round" in new AutoRollbackDb {
+    "return empty list when no selections exist for the round" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       import ids._
       // no such round: an id below the database's first, 1,000,000
@@ -120,7 +120,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
 
   "SelectionQuery.count" should {
 
-    "return the number of matching selections" in new AutoRollbackDb {
+    "return the number of matching selections" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       import ids._
       val Seq(p1, p2, p3) = Unique.pageIds(3)
@@ -130,7 +130,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
       SelectionQuery(userId = Some(userId), roundId = Some(roundId)).count() === 3
     }
 
-    "agree with list().size" in new AutoRollbackDb {
+    "agree with list().size" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       import ids._
       val Seq(p1, p2) = Unique.pageIds(2)
@@ -141,7 +141,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
       q.count() === q.list().size
     }
 
-    "return 0 when no selections exist" in new AutoRollbackDb {
+    "return 0 when no selections exist" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       import ids._
       // no such round: an id below the database's first, 1,000,000
@@ -152,7 +152,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
   "SelectionQuery.list with region filter" should {
 
     // Single short region → LIKE branch: i.monument_id like '07%'
-    "return only images whose monument_id starts with the given region prefix" in new AutoRollbackDb {
+    "return only images whose monument_id starts with the given region prefix" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       import ids._
       val Seq(p1, p2, p3) = Unique.pageIds(3)
@@ -168,7 +168,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
       result.map(_.image.pageId) === Seq(p1, p2)
     }
 
-    "return no images when region matches nothing" in new AutoRollbackDb {
+    "return no images when region matches nothing" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       import ids._
       val Seq(p1) = Unique.pageIds(1)
@@ -184,19 +184,20 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
 
   "SQL injection via regions parameter" should {
 
-    "treat injection payload as literal data, return empty result (not an exception)" in new AutoRollbackDb {
-      implicit val ids: Ids = newIds()
-      import ids._
-      // Before fix: WHERE i.monument_id like 'uk'%' → SQL syntax error (exception)
-      // After fix:  WHERE i.monument_id like ?      bind: ["uk'%"] → 0 results, no error
-      SelectionQuery(
-        userId = Some(userId),
-        roundId = Some(roundId),
-        regions = Set("uk'")
-      ).list() === Nil
+    "treat injection payload as literal data, return empty result (not an exception)" in AutoRollbackDb {
+      implicit session =>
+        implicit val ids: Ids = newIds()
+        import ids._
+        // Before fix: WHERE i.monument_id like 'uk'%' → SQL syntax error (exception)
+        // After fix:  WHERE i.monument_id like ?      bind: ["uk'%"] → 0 results, no error
+        SelectionQuery(
+          userId = Some(userId),
+          roundId = Some(roundId),
+          regions = Set("uk'")
+        ).list() === Nil
     }
 
-    "multi-region injection payload is treated as data, not executed SQL" in new AutoRollbackDb {
+    "multi-region injection payload is treated as data, not executed SQL" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       import ids._
       val payload = "uk' UNION SELECT 1,2,3,4,5,6,7,8,9,10,11,12,13,14--"
@@ -239,15 +240,15 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
       sql must endWith("order by k.o0 desc, k.o1 asc, k.o2 asc")
     }
 
-    "keep the gallery order across pages" in new AutoRollbackDb {
+    "keep the gallery order across pages" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       val order = insertRows().pipe(p => expectedOrder.map(p))
       val pages = (0 until 3).map(n => page(3, n * 3).list().map(_.image.pageId))
-      pages.flatten === order
+      pages.flatten[Long] === order
       pages.map(_.size) === Seq(3, 3, 2)
     }
 
-    "return the same images and selections as the unpaged query" in new AutoRollbackDb {
+    "return the same images and selections as the unpaged query" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       val order = insertRows().pipe(p => expectedOrder.map(p))
       val all = SelectionQuery(userId = Some(ids.userId), roundId = Some(ids.roundId), order = galleryOrder).list()
@@ -255,7 +256,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
       all.map(_.image.pageId) === order
     }
 
-    "filter a region by vote's monument id" in new AutoRollbackDb {
+    "filter a region by vote's monument id" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       val order = insertRows().pipe(p => expectedOrder.map(p))
       page(2, 0, Set("13")).list().map(_.image.pageId) === Seq(order(1), order(2))
@@ -263,11 +264,11 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
       page(2, 0, Set("13")).count() === 3
     }
 
-    "agree with the count and the image rank" in new AutoRollbackDb {
+    "agree with the count and the image rank" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       val order = insertRows().pipe(p => expectedOrder.map(p))
       val pages = (0 until 3).map(n => page(3, n * 3).list().map(_.image.pageId))
-      pages.flatten === order
+      pages.flatten[Long] === order
       page(3, 0).count() === order.size
       // imageRank (the large view's navigation) agrees with the pages' positions
       order.zipWithIndex.forall { case (p, i) => page(3, 0).imageRank(p) == i + 1 } must beTrue
@@ -275,7 +276,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
 
     // Ordering the joined rows by s.* columns made MariaDB copy them, images' TEXT
     // columns included, into an on-disk temporary table for every gallery page.
-    "sort the page's rows without a temporary table" in new AutoRollbackDb {
+    "sort the page's rows without a temporary table" in AutoRollbackDb { implicit session =>
       import _root_.scalikejdbc._
       implicit val ids: Ids = newIds()
       val order = insertRows().pipe(p => expectedOrder.map(p))
@@ -308,7 +309,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
         contain("COUNT(DISTINCT s.page_id)")
     }
 
-    "count distinct images when the round isn't fixed" in new AutoRollbackDb {
+    "count distinct images when the round isn't fixed" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       import ids._
       val Seq(p1, p2) = Unique.pageIds(2)
@@ -322,7 +323,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
       SelectionQuery(userId = Some(userId), regions = Set("07")).count() === 3 // row count, as before
     }
 
-    "count a region on vote alone, matching the list" in new AutoRollbackDb {
+    "count a region on vote alone, matching the list" in AutoRollbackDb { implicit session =>
       implicit val ids: Ids = newIds()
       import ids._
       val Seq(p1, p2, p3) = Unique.pageIds(3)
@@ -361,7 +362,7 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
         tally = true,
         order = Seq("sum(s.rate > 0)" -> -1, "sum(s.rate < 0)" -> 1, "s.page_id" -> 1))
 
-    "list the files with a matching vote, counted by all their votes" in new AutoRollbackDb {
+    "list the files with a matching vote, counted by all their votes" in AutoRollbackDb { implicit session =>
       implicit val f: Files = votes()
       def listed(q: SelectionQuery) = q.list().map(f => (f.pageId, f.approvals, f.rejections, f.countFromDb))
       (listed(query(rate = Some(-1))) === Seq((f.a, 2, 1, 3))) and
@@ -373,31 +374,33 @@ class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
         (query(rate = Some(-1)).copy(withPageId = Some(f.b)).list().map(_.pageId) === Seq(f.a, f.b))
     }
 
-    "rank and position the listed files among themselves" in new AutoRollbackDb {
+    "rank and position the listed files among themselves" in AutoRollbackDb { implicit session =>
       implicit val f: Files = votes()
       (query(rate = Some(0)).keyCounts(Seq("sum(s.rate > 0)" -> -1)) === Seq((Seq(1), 1), (Seq(0), 1))) and
         (query(rate = Some(0)).copy(withPageId = Some(f.c)).imageRank(f.c) === 2)
     }
 
-    "give a file list's files all their votes" in new AutoRollbackDb {
+    "give a file list's files all their votes" in AutoRollbackDb { implicit session =>
       implicit val f: Files = votes()
       val files = query(rate = Some(-1)).copy(grouped = false, groupWithDetails = true).list()
       (files.map(_.pageId) === Seq(f.a)) and (files.head.votes.map(_.rate).sorted === Seq(-1, 1, 1))
     }
 
-    "count the approvals and rejections only with tally (a yes/no round's), the sum and count always" in new AutoRollbackDb {
-      implicit val f: Files = votes()
-      val untallied = query().copy(tally = false).list()
-      (untallied.map(f => (f.pageId, f.rate, f.countFromDb)) === Seq((f.a, 1, 3), (f.b, 1, 3), (f.c, 0, 3))) and
-        (untallied.map(f => (f.approvalsFromDb, f.rejectionsFromDb)).distinct === Seq((None, None))) and
-        (query().list().map(f => (f.approvalsFromDb, f.rejectionsFromDb)) ===
-          Seq((Some(2), Some(1)), (Some(1), Some(0)), (Some(0), Some(0))))
+    "count the approvals and rejections only with tally (a yes/no round's), the sum and count always" in AutoRollbackDb {
+      implicit session =>
+        implicit val f: Files = votes()
+        val untallied = query().copy(tally = false).list()
+        (untallied.map(f => (f.pageId, f.rate, f.countFromDb)) === Seq((f.a, 1, 3), (f.b, 1, 3), (f.c, 0, 3))) and
+          (untallied.map(f => (f.approvalsFromDb, f.rejectionsFromDb)).distinct === Seq((None, None))) and
+          (query().list().map(f => (f.approvalsFromDb, f.rejectionsFromDb)) ===
+            Seq((Some(2), Some(1)), (Some(1), Some(0)), (Some(0), Some(0))))
     }
 
-    "pick vote rows without it, as a distribution reads the votes (byRoundMerged)" in new AutoRollbackDb {
-      implicit val f: Files = votes()
-      query(rate = Some(-1)).copy(filesByVotes = false).list().map(f => (f.pageId, f.approvals, f.rejections)) ===
-        Seq((f.a, 0, 1))
+    "pick vote rows without it, as a distribution reads the votes (byRoundMerged)" in AutoRollbackDb {
+      implicit session =>
+        implicit val f: Files = votes()
+        query(rate = Some(-1)).copy(filesByVotes = false).list().map(f => (f.pageId, f.approvals, f.rejections)) ===
+          Seq((f.a, 0, 1))
     }
   }
 }

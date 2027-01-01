@@ -203,7 +203,7 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
       deflater.finish()
       val idat = new Array[Byte](64)
       val idatBytes = idat.take(deflater.deflate(idat))
-      Array(0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a).map(_.toByte) ++ chunk("IHDR", ihdr) ++
+      Array[Byte](0x89.toByte, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a) ++ chunk("IHDR", ihdr) ++
         chunk("IDAT", idatBytes) ++ chunk("IEND", Array.emptyByteArray)
     }
 
@@ -371,7 +371,7 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
 
     "refuse an answer whose header can't be read, but ask again: only a header that declares too many pixels is remembered" in {
       val image = commons("Broken", 400, 300)
-      val broken = Array(0xff, 0xd8, 0xff, 0xe0).map(_.toByte) // a JPEG's start, whose size can't be read
+      val broken = Seq(0xff, 0xd8, 0xff, 0xe0).map(_.toByte).toArray // a JPEG's start, whose size can't be read
       val good = jpegBytes(400, 300)
       withAnswers(Seq(broken, good)) { (port, paths) =>
         val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))

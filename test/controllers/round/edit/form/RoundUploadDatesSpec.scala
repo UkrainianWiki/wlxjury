@@ -295,7 +295,7 @@ class RoundUploadDatesSpec extends ScopedAppDbSpec {
           val result = postAs(app, Some(admin), "/admin/rounds/save", baseFields(contest.getId) ++ extra)
           val doc = Jsoup.parse(contentAsString(result))
           (status(result) === BAD_REQUEST) and
-            (doc.select(s"#${field}-error-0, #${field}_error_0").text must not(beEmpty))
+            (doc.select(s"#${field}-error-0, #${field}_error_0").text must not(beEmpty[String]))
         }
         refused(upload("contest"), "uploadRule") and
           refused(upload("custom", "2026-05-01", ""), "uploadLastDay") and

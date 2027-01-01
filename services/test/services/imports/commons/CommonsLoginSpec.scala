@@ -44,7 +44,7 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
       anon.ensure() === CommonsLogin.Status.Anonymous
       anon.idsPerRequest === 50
       verify(mw, never()).post(any[Map[String, String]])
-      verify(mw, never()).login(anyString, anyString)
+      verify(mw, never()).login(any[String], any[String])
       ok
     }
 
@@ -54,13 +54,13 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
       val l = login(mw)
       l.ensure() === CommonsLogin.Status(Some("ExampleBot"), highLimits = true)
       l.idsPerRequest === 500
-      verify(mw, never()).login(anyString, anyString)
+      verify(mw, never()).login(any[String], any[String])
       ok
     }
 
     "log in when the session is anonymous" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) thenReturns Future.successful(bot)
+      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) andThen Future.successful(bot)
       mw.login("ExampleBot@jury", "secret") returns Future.successful("Success")
       login(mw).idsPerRequest === 500
       verify(mw, times(1)).login("ExampleBot@jury", "secret")
@@ -129,8 +129,8 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
     "reset the gap after a successful login" in {
       val mw = mockBot()
       mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous)
-      mw.login("ExampleBot@jury", "secret") returns Future.successful("Failed") thenReturns
-        Future.successful("Failed") thenReturns Future.successful("Success") thenReturns Future.successful("Failed")
+      mw.login("ExampleBot@jury", "secret") returns Future.successful("Failed") andThen
+        Future.successful("Failed") andThen Future.successful("Success") andThen Future.successful("Failed")
       val clock = Array(0L)
       val l = login(mw, clock)
       l.ensure() // refused: 5 minutes
@@ -150,8 +150,8 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
 
     "reset the gap when the session is found logged in" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) thenReturns
-        Future.successful(anonymous) thenReturns Future.successful(bot) thenReturns Future.successful(anonymous)
+      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) andThen
+        Future.successful(anonymous) andThen Future.successful(bot) andThen Future.successful(anonymous)
       mw.login("ExampleBot@jury", "secret") returns Future.successful("Failed")
       val clock = Array(0L)
       val l = login(mw, clock)
@@ -225,8 +225,8 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
     "count refused and throwing logins in one series" in {
       val mw = mockBot()
       mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous)
-      mw.login("ExampleBot@jury", "secret") returns Future.successful("Failed") thenReturns
-        Future.failed(new RuntimeException("<html>503</html>")) thenReturns Future.successful("Failed")
+      mw.login("ExampleBot@jury", "secret") returns Future.successful("Failed") andThen
+        Future.failed(new RuntimeException("<html>503</html>")) andThen Future.successful("Failed")
       val clock = Array(0L)
       val l = login(mw, clock)
       l.ensure() // refused: 5
@@ -247,8 +247,8 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
     "keep the token-result wait at recheck, not the backoff, and not below the current gap" in {
       val mw = mockBot()
       mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous)
-      mw.login("ExampleBot@jury", "secret") returns Future.successful("WrongToken") thenReturns
-        Future.successful("WrongToken") thenReturns Future.successful("WrongToken")
+      mw.login("ExampleBot@jury", "secret") returns Future.successful("WrongToken") andThen
+        Future.successful("WrongToken") andThen Future.successful("WrongToken")
       val clock = Array(0L)
       val l = login(mw, clock)
       l.ensure()
@@ -262,8 +262,8 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
 
     "check again after recheck when the check after a successful login throws" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) thenReturns
-        Future.failed(new IOException("connection reset")) thenReturns Future.successful(bot)
+      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) andThen
+        Future.failed(new IOException("connection reset")) andThen Future.successful(bot)
       mw.login("ExampleBot@jury", "secret") returns Future.successful("Success")
       val clock = Array(0L)
       val l = login(mw, clock)
@@ -289,7 +289,7 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
     "check again after recheck when the API couldn't be asked" in {
       val mw = mockBot()
       mw.post(CommonsLogin.UserInfoParams) returns Future.failed(
-        new IOException("connection reset")) thenReturns
+        new IOException("connection reset")) andThen
         Future.successful(bot)
       val clock = Array(0L)
       val l = login(mw, clock)
@@ -300,9 +300,9 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
 
     "try a login refused for its token again after recheck, not the refused-login gap" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) thenReturns
-        Future.successful(anonymous) thenReturns Future.successful(bot)
-      mw.login("ExampleBot@jury", "secret") returns Future.successful("WrongToken") thenReturns Future.successful(
+      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) andThen
+        Future.successful(anonymous) andThen Future.successful(bot)
+      mw.login("ExampleBot@jury", "secret") returns Future.successful("WrongToken") andThen Future.successful(
         "Success")
       val clock = Array(0L)
       val l = login(mw, clock)
@@ -315,9 +315,9 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
 
     "try a login that threw again after the refused-login gap" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) thenReturns
-        Future.successful(anonymous) thenReturns Future.successful(bot)
-      mw.login("ExampleBot@jury", "secret") returns Future.failed(new RuntimeException("<html>503</html>")) thenReturns
+      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) andThen
+        Future.successful(anonymous) andThen Future.successful(bot)
+      mw.login("ExampleBot@jury", "secret") returns Future.failed(new RuntimeException("<html>503</html>")) andThen
         Future.successful("Success")
       val clock = Array(0L)
       val l = login(mw, clock)
@@ -328,11 +328,11 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
 
     "not log in when the API answers the check with an error" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(readOnly) thenReturns Future.successful(bot)
+      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(readOnly) andThen Future.successful(bot)
       val clock = Array(0L)
       val l = login(mw, clock)
       l.idsPerRequest === 50
-      verify(mw, never()).login(anyString, anyString)
+      verify(mw, never()).login(any[String], any[String])
       clock(0) += 10.minutes.toNanos
       l.idsPerRequest === 500
     }
@@ -354,7 +354,7 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
     "check again when invalidated while a check runs" in {
       val mw = mockBot()
       val answer = Promise[String]()
-      mw.post(CommonsLogin.UserInfoParams) returns answer.future thenReturns Future.successful(bot)
+      mw.post(CommonsLogin.UserInfoParams) returns answer.future andThen Future.successful(bot)
       val l = login(mw)
       val first = Future(l.ensure())(ExecutionContext.global)
       verify(mw, timeout(5000)).post(CommonsLogin.UserInfoParams)
@@ -367,8 +367,8 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
 
     "keep a logged-in answer when the API can't be asked" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(bot) thenReturns
-        Future.failed(new IOException("connection reset")) thenReturns Future.successful(readOnly)
+      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(bot) andThen
+        Future.failed(new IOException("connection reset")) andThen Future.successful(readOnly)
       val clock = Array(0L)
       val l = login(mw, clock)
       l.idsPerRequest === 500
@@ -376,14 +376,14 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
       l.idsPerRequest === 500
       clock(0) += 10.minutes.toNanos
       l.idsPerRequest === 500
-      verify(mw, never()).login(anyString, anyString)
+      verify(mw, never()).login(any[String], any[String])
       userInfoRequests(mw, 3)
     }
 
     "try again after recheck when a successful login leaves the session anonymous" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) thenReturns
-        Future.successful(anonymous) thenReturns Future.successful(anonymous) thenReturns Future.successful(bot)
+      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) andThen
+        Future.successful(anonymous) andThen Future.successful(anonymous) andThen Future.successful(bot)
       mw.login("ExampleBot@jury", "secret") returns Future.successful("Success")
       val clock = Array(0L)
       val l = login(mw, clock)
@@ -428,13 +428,13 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
 
     "log in again when the session has ended" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(bot) thenReturns
-        Future.successful(anonymous) thenReturns Future.successful(bot)
+      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(bot) andThen
+        Future.successful(anonymous) andThen Future.successful(bot)
       mw.login("ExampleBot@jury", "secret") returns Future.successful("Success")
       val clock = Array(0L)
       val l = login(mw, clock)
       l.idsPerRequest === 500
-      verify(mw, never()).login(anyString, anyString)
+      verify(mw, never()).login(any[String], any[String])
       clock(0) += 1.day.toNanos
       l.idsPerRequest === 500
       verify(mw, times(1)).login("ExampleBot@jury", "secret")
@@ -473,7 +473,7 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
 
     "say logged in, with apihighlimits or without, and no account name" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(bot) thenReturns Future.successful(noHighLimits)
+      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(bot) andThen Future.successful(noHighLimits)
       val clock = Array(0L)
       val l = login(mw, clock)
       l.ensure()
@@ -511,8 +511,8 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
     "say when Commons couldn't be checked, and keep the last answer" in {
       val mw = mockBot()
       mw.post(CommonsLogin.UserInfoParams) returns Future.failed(
-        new IOException("connection reset")) thenReturns
-        Future.successful(bot) thenReturns Future.successful(readOnly)
+        new IOException("connection reset")) andThen
+        Future.successful(bot) andThen Future.successful(readOnly)
       val clock = Array(0L)
       val l = clocked(mw, clock)
       l.ensure()
@@ -528,9 +528,9 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
 
     "forget a refusal after a successful login" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) thenReturns
-        Future.successful(anonymous) thenReturns Future.successful(bot)
-      mw.login("ExampleBot@jury", "secret") returns Future.successful("Failed") thenReturns Future.successful("Success")
+      mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) andThen
+        Future.successful(anonymous) andThen Future.successful(bot)
+      mw.login("ExampleBot@jury", "secret") returns Future.successful("Failed") andThen Future.successful("Success")
       val clock = Array(0L)
       val l = clocked(mw, clock)
       l.ensure()

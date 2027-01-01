@@ -289,7 +289,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
             else {
               val doc = Jsoup.parse(contentAsString(result))
               val viewer = sessionUser(who).flatMap(RoundViewers.of(_, r))
-              val rule = viewer.flatMap(RoundMenuRule.of(phase, _)).toSeq.flatten.collect {
+              val rule = viewer.flatMap(RoundMenuRule.of(phase, _)).getOrElse(Nil).collect {
                 case (tab, state) if state != TabState.Hidden => s"round-header-tab-${tab.id}"
               }
               val tabs = doc.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq

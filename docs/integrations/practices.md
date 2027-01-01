@@ -116,7 +116,7 @@ and `PekkoHttpVersion` (1.0.1) in `build.sbt` match scalawiki's `project/Depende
 (secure-coding §19, [dependencies](../dependencies/practices.md) §3).
 
 **2.4 Planned: a published package.** GitHub Packages under the existing group `org.scalawiki`
-(`scalawiki-core_2.13`, `scalawiki-wlx_2.13`, `http-extensions_2.13`), released only from tags
+(`scalawiki-core_3`, `scalawiki-wlx_3`, `http-extensions_3` on the 0.8 line), released only from tags
 (`0.7.0-M1` first, on top of scalawiki's Java 17 and publishing branches: the CI plan's "First
 release"), no published snapshots, versions never moved or deleted;
 wlxjury resolves `~/.ivy2/local`, `~/.m2`, Maven Central, then GitHub Packages last, and

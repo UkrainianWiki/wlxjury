@@ -138,7 +138,7 @@ class RoundTrackSpec extends ScopedAppDbSpec {
 
     "take the build's version when it is a release's, else master" in {
       val release = buildVersion.matches("""\d+(\.\d+)+""")
-      (buildVersion must not(beEmpty)) and
+      (buildVersion must not(beEmpty[String])) and
         (Guide.version === (if (release) buildVersion else "master"))
     }
   }
@@ -280,7 +280,7 @@ class RoundTrackSpec extends ScopedAppDbSpec {
         (qualityUrl must contain(s"round=${f.q01.getId}")) and
           (selected.select("#authors-rounds .page-item.active").attr("data-round") === f.q01.getId.toString) and
           (firstDenied === FORBIDDEN) and
-          (trackMenu(restricted).map(_._1) must not(contain("Quality"))) and
+          (trackMenu(restricted).map(_._1) must not(contain(beEqualTo("Quality")))) and
           (restricted.select(
             s"#authors-rounds [data-round='${f.q00.getId}'], #authors-rounds [data-round='${f.q01.getId}']").size === 0)
       }

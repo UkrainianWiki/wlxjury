@@ -49,24 +49,26 @@ class RoundActionsSpec extends Specification {
     val changed = RoundFacts(busy = true, contestRetired = true)
     "be offered to those who administer the round in the six phases of a round given out" in {
       saving.size must_== 6
-      (for (v <- acting; f <- Seq(RoundFacts(), changed)) yield in(texts, saving, v, f)).flatten.distinct must_== Seq(
+      (for (v <- acting; f <- Seq(RoundFacts(), changed))
+        yield in(texts, saving, v, f)).flatten[Availability].distinct must_== Seq(
         Offered)
     }
     "be hidden in every other phase: a round held in review saves them with its Distribute form" in {
       others.size must_== 8
-      (for (v <- acting; f <- Seq(RoundFacts(), changed)) yield in(texts, others, v, f)).flatten.distinct must_== Seq(
+      (for (v <- acting; f <- Seq(RoundFacts(), changed))
+        yield in(texts, others, v, f)).flatten[Availability].distinct must_== Seq(
         Hidden)
     }
     "be hidden from an organizer and a juror in every phase" in {
       (for (v <- watching; f <- Seq(RoundFacts(), changed))
-        yield in(texts, Phase.all, v, f)).flatten.distinct must_== Seq(Hidden)
+        yield in(texts, Phase.all, v, f)).flatten[Availability].distinct must_== Seq(Hidden)
     }
   }
 
   "adding a juror (RoundRebalanceService.preview and add: a job, a change half applied, then RoundRebalanceHandler.roundRefusal)" should {
     val add = "round-juror-add-form"
     "be offered for a round given out, open or stopped, to those who administer it" in {
-      (for (v <- acting) yield in(add, Phase.givenOut, v)).flatten.distinct must_== Seq(Offered)
+      (for (v <- acting) yield in(add, Phase.givenOut, v)).flatten[Availability].distinct must_== Seq(Offered)
     }
     "be refused while a job has the round's key: held by it, its files being matched or given out" in {
       in(add, onKey) must_== Seq(Refused("job.error.rebalance.busy"))
@@ -121,7 +123,7 @@ class RoundActionsSpec extends Specification {
   "changing the jurors per file (RoundQuorum.preview, offered)" should {
     val quorum = "round-quorum-form"
     "be offered for a round given out to those who administer it" in {
-      (for (v <- acting) yield in(quorum, Phase.givenOut, v)).flatten.distinct must_== Seq(Offered)
+      (for (v <- acting) yield in(quorum, Phase.givenOut, v)).flatten[Availability].distinct must_== Seq(Offered)
     }
     "be hidden while the round is set up or created" in {
       in(quorum, Phase.setup ++ Phase.creating) must_== Seq(Hidden)
@@ -192,7 +194,7 @@ class RoundActionsSpec extends Specification {
   "pausing or resuming a juror (Secured.administersRound, RoundRebalanceService.setJurorActive)" should {
     val pause = "round-juror-pause"
     "be offered for a round given out, frozen with no job on its key too" in {
-      (for (v <- acting) yield in(pause, Phase.givenOut ++ frozen, v)).flatten.distinct must_==
+      (for (v <- acting) yield in(pause, Phase.givenOut ++ frozen, v)).flatten[Availability].distinct must_==
         Seq(Offered)
     }
     "be refused while a job has the round's key" in {
@@ -207,7 +209,8 @@ class RoundActionsSpec extends Specification {
   "starting and stopping (RoundStartBlock.of, refusedKey; RoundService.startOrStop)" should {
     val start = "round-start-stop"
     "be offered for a round given out, held or frozen too (saved for the freeze's end)" in {
-      (for (v <- acting) yield in(start, Phase.givenOut ++ Phase.held, v)).flatten.distinct must_== Seq(Offered)
+      (for (v <- acting) yield in(start, Phase.givenOut ++ Phase.held, v)).flatten[Availability].distinct must_== Seq(
+        Offered)
     }
     "be refused with its block's reason while the round is set up or created" in {
       of(start, Matching) must_== Refused("round.start.refused.selecting")
@@ -228,10 +231,12 @@ class RoundActionsSpec extends Specification {
     "in a retired contest, be refused as a Start and offered as a Stop (Round.setActiveOutcome refuses only a start)" in {
       val retired = RoundFacts(contestRetired = true)
       // a Stop: of an open round, or of one held that opens again when its job ends (saved for the job's end)
-      (for (v <- acting) yield in(start, Seq(Open, HeldOpen), v, retired)).flatten.distinct must_== Seq(Offered)
+      (for (v <- acting) yield in(start, Seq(Open, HeldOpen), v, retired)).flatten[Availability].distinct must_== Seq(
+        Offered)
       // a Start: of a round stopped, held that stays stopped, or frozen (inactive while frozen: Round.freeze)
       (for (v <- acting)
-        yield in(start, Seq(Stopped, HeldStopped, FrozenForOther, LeftFrozen), v, retired)).flatten.distinct must_==
+        yield in(start, Seq(Stopped, HeldStopped, FrozenForOther, LeftFrozen), v, retired)).flatten[
+        Availability].distinct must_==
         Seq(Refused("round.start.refused.retired"))
     }
   }
@@ -281,18 +286,19 @@ class RoundActionsSpec extends Specification {
     val leftOut = RoundFacts(coiLeftOut = true)
     val half = RoundFacts(halfApplied = Some("round.half.applied.x"))
     "be offered to those who administer the round, given out with no job on its key, whatever the box" in {
-      (for (v <- acting; f <- Seq(RoundFacts(), leftOut)) yield in(coi, free, v, f)).flatten.distinct must_== Seq(
+      (for (v <- acting; f <- Seq(RoundFacts(), leftOut))
+        yield in(coi, free, v, f)).flatten[Availability].distinct must_== Seq(
         Offered)
     }
     "be hidden while the round is set up or created: its one form's button saves the box" in {
       (for (f <- Seq(RoundFacts(), leftOut, half))
-        yield in(coi, Phase.setup ++ Phase.creating, facts = f)).flatten.distinct must_==
+        yield in(coi, Phase.setup ++ Phase.creating, facts = f)).flatten[Availability].distinct must_==
         Seq(Hidden)
     }
     "be refused, whatever the box, while a change of the round is half applied (RoundEditState.CoiLockedKey)" in {
       (for (f <- Seq(half, half.copy(coiLeftOut = true), half.copy(busy = true)))
         yield in(coi, Phase.givenOut ++ Phase.held, facts = f))
-        .flatten.distinct must_== Seq(Refused("round.half.applied.coi.locked"))
+        .flatten[Availability].distinct must_== Seq(Refused("round.half.applied.coi.locked"))
     }
     "be refused to tick while a job has the round's key, in the save's words (coi.remove.distributing); unticking stays" in {
       in(coi, Seq(HeldOpen, HeldStopped)) must_== Seq(Refused("coi.remove.distributing"))
@@ -304,7 +310,8 @@ class RoundActionsSpec extends Specification {
       (for (v <- acting) yield of(coi, Open, v)).distinct must_== Seq(Offered)
     }
     "be hidden from an organizer and a juror" in {
-      (for (v <- watching; f <- Seq(RoundFacts(), leftOut)) yield in(coi, Phase.all, v, f)).flatten.distinct must_== Seq(
+      (for (v <- watching; f <- Seq(RoundFacts(), leftOut))
+        yield in(coi, Phase.all, v, f)).flatten[Availability].distinct must_== Seq(
         Hidden)
     }
   }
@@ -313,7 +320,7 @@ class RoundActionsSpec extends Specification {
     val give = "round-new-files"
     val free = Seq(Open, Stopped, FrozenForOther, LeftFrozen)
     "be offered to those who administer the round, given out with no job on its key" in {
-      (for (v <- acting) yield in(give, free, v)).flatten.distinct must_== Seq(Offered)
+      (for (v <- acting) yield in(give, free, v)).flatten[Availability].distinct must_== Seq(Offered)
     }
     "be hidden while the round is set up or created: its one form has the extra files" in {
       in(give, Phase.setup ++ Phase.creating) must_== Seq(Hidden)
@@ -340,7 +347,8 @@ class RoundActionsSpec extends Specification {
     val taken = RoundFacts(takenByLaterRound = true)
     val half = RoundFacts(halfApplied = Some("round.half.applied.x"))
     "be offered to those who administer the round while it is held in review, and given out with no vote cast" in {
-      (for (v <- acting) yield in(rating, setUp ++ Phase.givenOut, v)).flatten.distinct must_== Seq(Offered)
+      (for (v <- acting) yield in(rating, setUp ++ Phase.givenOut, v)).flatten[Availability].distinct must_== Seq(
+        Offered)
     }
     "be offered with vote rows of rate 0 only (a distribution's tasks, no votes)" in {
       in(rating, setUp ++ Phase.givenOut, facts = RoundFacts(hasVotes = true)) must_== Seq(Offered)
@@ -378,12 +386,12 @@ class RoundActionsSpec extends Specification {
     "be hidden before the round's files are found: while they are matched, and for a creation that failed, was cancelled or did not finish" in {
       (for (f <- Seq(RoundFacts(), voted, taken, RoundFacts(failedListCreation = true), RoundFacts(busy = true)))
         yield in(rating, Seq(Matching, CreationFailed, CreationCancelled, CreationIncomplete),
-          facts = f)).flatten.distinct must_==
+          facts = f)).flatten[Availability].distinct must_==
         Seq(Hidden)
     }
     "be hidden from an organizer and a juror, whatever the facts" in {
       (for (v <- watching; f <- Seq(RoundFacts(), voted))
-        yield in(rating, Phase.all, v, f)).flatten.distinct must_== Seq(Hidden)
+        yield in(rating, Phase.all, v, f)).flatten[Availability].distinct must_== Seq(Hidden)
     }
   }
 
@@ -407,22 +415,24 @@ class RoundActionsSpec extends Specification {
       (for (a <- both; v <- acting; p <- Seq(Open, Stopped)) yield of(a, p, v)).distinct must_== Seq(Offered)
     }
     "be refused, in the gate's order: being set up, a job on its key, a change half applied, frozen" in {
-      (for (a <- both) yield in(a, Phase.setup ++ Phase.creating)).flatten.distinct must_== Seq(
+      (for (a <- both) yield in(a, Phase.setup ++ Phase.creating)).flatten[Availability].distinct must_== Seq(
         Refused("coi.action.setup")
       )
-      (for (a <- both) yield in(a, Seq(HeldOpen, HeldStopped))).flatten.distinct must_== Seq(Refused("coi.action.busy"))
+      (for (a <- both) yield in(a, Seq(HeldOpen, HeldStopped))).flatten[Availability].distinct must_== Seq(
+        Refused("coi.action.busy")
+      )
       (for (a <- both) yield of(a, Stopped,
         facts = RoundFacts(busy = true, halfApplied = Some("round.half.applied.x")))).distinct must_==
         Seq(Refused("coi.action.busy"))
       (for (a <- both)
         yield of(a, Open, facts = RoundFacts(halfApplied = Some("round.half.applied.x")))).distinct must_==
         Seq(Refused("round.half.applied.x"))
-      (for (a <- both) yield in(a, frozen)).flatten.distinct must_== Seq(Refused("coi.disqualify.frozen"))
+      (for (a <- both) yield in(a, frozen)).flatten[Availability].distinct must_== Seq(Refused("coi.disqualify.frozen"))
       // an open round with no job on its key (the maintainer, 2026-12-10: to one who judges it too)
       (for (a <- both; v <- acting) yield of(a, Open, v)).distinct must_== Seq(Offered)
     }
     "be hidden from an organizer and a juror, whatever the phase" in {
-      (for (a <- both; v <- watching) yield in(a, Phase.all, v)).flatten.distinct must_== Seq(Hidden)
+      (for (a <- both; v <- watching) yield in(a, Phase.all, v)).flatten[Availability].distinct must_== Seq(Hidden)
     }
   }
 

@@ -45,6 +45,17 @@ per full Scala version, so sbt-scoverage moves with `scalaVersion`: 2.3.1 while 
 with 2.13.17 (dependency-updates batch, 2026-11-04) and 2.13.18 (its compiler plugin 2.5.2 has a
 `_2.13.18` build; the sbt 1.13 update, #498).
 
+**1.2c The build is Scala 3.9** (the long-term-support line) since the Scala 3 port (#608), on
+scalawiki 0.8, its first Scala 3 release; the subproject `warts/` alone stays on 2.13. A library
+without a Scala 3 build is not added. specs2-mock has none: a spec mocks with `mockito-scala` (`IdiomaticMockito with
+ArgumentMatchersSugar`), the Mockito project's own, chosen over ScalaMock because it mocks concrete classes in
+nearly the same words, and is what scalawiki uses (#608). Its specs2 module is not used: it turns any matcher into a value
+implicitly, which makes `beSome(contain(…))` ambiguous under Scala 3. Gatling is Scala 2.13 still and brings 2.13 jars to the test classpath beside the
+Scala 3 ones (`conflictWarning` in `build.sbt`). `DelayedInit` is gone: a library whose trait runs code after the
+subclass's body through it compiles and does nothing (ScalikeJDBC's `AutoRollback`, replaced by the
+function `AutoRollbackDb`). §1.2b is about the 2.13 line, kept for `warts/` and
+for its reasons: Scala 3 doesn't have its miscompile (checked on 3.9.0, 2026-12-19).
+
 **1.2b The compiler is never older than the scala-library a dependency needs.** Scala 2.13's
 library is backward but not forward binary compatible: a jar built against 2.13.18 may call a
 library member that 2.13.17 lacks, which fails with `NoSuchMethodError` at run time, not at
@@ -141,14 +152,13 @@ neither affected this build:
   no such annotation on a derived type;
 - the `-Xlint:infer-any` false positives (scala/scala#11162). The build doesn't enable `-Xlint`.
 
-**1.2a Java 17 is the baseline** (the user, 2026-11-04). The build compiles with `-release:17`
-(scalac) and `--release 17` (javac); CI and the deployment test images run JDK 17, and production
-runs OpenJDK 17 ([deployment.md](../deployment.md), "Java 17 is required"). An update that needs
-Java 17 is fine. One that needs a newer JDK (class files above version 61, or JDK 21 APIs) waits
-until the baseline moves. Java 11 is not supported: don't hold a version back, or add a pin, for
-it. `javap -v` on a class from the jar shows its level (`major version: 61` is Java 17). *Why:*
-many updates now need 17 (Flyway 10 and later already did: `FlywayVersion` 13.12.0 is version 61),
-and production has run 17 since its Ubuntu 22.04 install.
+**1.2a Java 21 is the baseline** since the Scala 3 port (#608; Java 17 before, the user, 2026-11-04):
+scalawiki 0.8's class files are Java 21's. The build compiles with `-release:21` (scalac) and
+`--release 21` (javac); CI, the deployment test image and the Docker image run 21, and production
+must ([deployment.md](../deployment.md), "Java 21 is required"). One that needs a newer JDK (class
+files above version 65, or its APIs) waits until the baseline moves. An older Java is not supported:
+don't hold a version back, or add a pin, for it. `javap -v` on a class from the jar shows its level
+(`major version: 65` is Java 21).
 
 **1.3 Used, maintained, reviewed.** A new dependency is used by the code that adds it, has recent
 releases and a responsive upstream, and is named in the PR's "Security" section
@@ -307,8 +317,7 @@ client). Pekko 2.0 waits for a Play release that supports it (none known yet; us
 the `build.sbt` comment).
 
 **3.3 The next major lines** (user, 2026-11-04): Play 3.1 is not released yet; Pekko 2.0 comes with
-a Play release that supports it (3.1); Scala 3 is not planned, and may come later together with
-scalawiki's own improvements; sbt 2 is worth investigating for development speed (roadmap, "sbt 2
+a Play release that supports it (3.1); Scala 3 came with scalawiki 0.8 (§1.2c); sbt 2 is worth investigating for development speed (roadmap, "sbt 2
 investigation").
 
 **3.2 scalawiki is pinned by commit** until a tagged package exists (integrations §2.1, §2.4).

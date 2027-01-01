@@ -34,7 +34,7 @@ class MonumentSpec extends ScopedRollbackDbSpec {
 
   "batchInsert" should {
 
-    "insert new monuments into an empty table" in new AutoRollbackDb {
+    "insert new monuments into an empty table" in AutoRollbackDb { implicit session =>
       val (id1, id2) = (newId(), newId())
       insert(monument(id1, name = "Castle"), monument(id2, name = "Bridge"))
       find(id1).map(_.name) must beSome("Castle")
@@ -43,14 +43,14 @@ class MonumentSpec extends ScopedRollbackDbSpec {
 
     // ── 2. Upsert semantics ───────────────────────────────────────────────────
 
-    "overwrite an existing monument when called again with the same id" in new AutoRollbackDb {
+    "overwrite an existing monument when called again with the same id" in AutoRollbackDb { implicit session =>
       val id = newId()
       insert(monument(id, name = "Old name"))
       insert(monument(id, name = "New name"))
       find(id).map(_.name) must beSome("New name")
     }
 
-    "update an optional field that was previously absent" in new AutoRollbackDb {
+    "update an optional field that was previously absent" in AutoRollbackDb { implicit session =>
       val id = newId()
       insert(monument(id, year = None))
       insert(monument(id, year = Some("1900")))
@@ -59,37 +59,37 @@ class MonumentSpec extends ScopedRollbackDbSpec {
 
     // ── 3. Field truncation ────────────────────────────────────────────────────
 
-    "truncate name longer than 512 characters" in new AutoRollbackDb {
+    "truncate name longer than 512 characters" in AutoRollbackDb { implicit session =>
       val id = newId()
       insert(monument(id, name = "A" * 600))
       find(id).map(_.name.length) must beSome(512)
     }
 
-    "not truncate name of exactly 512 characters" in new AutoRollbackDb {
+    "not truncate name of exactly 512 characters" in AutoRollbackDb { implicit session =>
       val id = newId()
       insert(monument(id, name = "B" * 512))
       find(id).map(_.name.length) must beSome(512)
     }
 
-    "truncate year longer than 255 characters" in new AutoRollbackDb {
+    "truncate year longer than 255 characters" in AutoRollbackDb { implicit session =>
       val id = newId()
       insert(monument(id, year = Some("Y" * 300)))
       find(id).flatMap(_.year).map(_.length) must beSome(255)
     }
 
-    "truncate city longer than 255 characters" in new AutoRollbackDb {
+    "truncate city longer than 255 characters" in AutoRollbackDb { implicit session =>
       val id = newId()
       insert(monument(id, city = Some("C" * 300)))
       find(id).flatMap(_.city).map(_.length) must beSome(255)
     }
 
-    "truncate typ longer than 255 characters" in new AutoRollbackDb {
+    "truncate typ longer than 255 characters" in AutoRollbackDb { implicit session =>
       val id = newId()
       insert(monument(id, typ = Some("T" * 300)))
       find(id).flatMap(_.typ).map(_.length) must beSome(255)
     }
 
-    "truncate subType longer than 255 characters" in new AutoRollbackDb {
+    "truncate subType longer than 255 characters" in AutoRollbackDb { implicit session =>
       val id = newId()
       insert(monument(id, subType = Some("S" * 300)))
       find(id).flatMap(_.subType).map(_.length) must beSome(255)

@@ -50,7 +50,7 @@ class ThumbPrefetchHandlerSpec extends ScopedDbSpec with FakeWikimedia with Afte
     TestData.insertVotes(TestData.votes(round, juror, images, images.map(_ => 0): _*))
 
   /** A scheduler of its own, inline, with these handlers. */
-  private def inline(handlers: JobHandler*): JobScheduler =
+  private def `inline`(handlers: JobHandler*): JobScheduler =
     new JobScheduler(handlers, JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
 
   /** The prefetch of the round asked for `jurors` and run to its end by a scheduler of its own, inline, two files a
@@ -58,7 +58,7 @@ class ThumbPrefetchHandlerSpec extends ScopedDbSpec with FakeWikimedia with Afte
     */
   private def prefetched(cache: LocalImageCacheService, round: Round, jurors: Seq[User],
       timeout: FiniteDuration = 30.seconds): Option[Job] = {
-    val scheduler = inline(new ThumbPrefetchHandler(cache, 2, timeout))
+    val scheduler = `inline`(new ThumbPrefetchHandler(cache, 2, timeout))
     PoolTxRunner.localTx { implicit s =>
       ThumbPrefetchHandler.request(round.getId, round.contestId, jurors.map(_.getId), None)
         .map(scheduler.enqueue(_).toOption.get)
@@ -143,7 +143,7 @@ class ThumbPrefetchHandlerSpec extends ScopedDbSpec with FakeWikimedia with Afte
       val (round, Seq(file), Seq(juror)) = roundOf(ThumbSizes.Standard, Seq("New_closed"), 1)
       ScreenProfileJdbc.save(juror.getId, ScreenProfile(2, "laptop"))
       give(round, juror, file)
-      val scheduler = inline(new ThumbPrefetchHandler(cache, 2, 30.seconds))
+      val scheduler = `inline`(new ThumbPrefetchHandler(cache, 2, 30.seconds))
       val job = PoolTxRunner.localTx { implicit s =>
         ThumbPrefetchHandler.request(round.getId, round.contestId, Seq(juror.getId), None)
           .map(scheduler.enqueue(_).toOption.get)
@@ -159,7 +159,7 @@ class ThumbPrefetchHandlerSpec extends ScopedDbSpec with FakeWikimedia with Afte
       val (round, Seq(early, late), Seq(juror)) = roundOf(ThumbSizes.Standard, Seq("New_early", "New_late"), 1)
       ScreenProfileJdbc.save(juror.getId, ScreenProfile(2, "laptop"))
       give(round, juror, late)
-      val scheduler = inline(new ThumbPrefetchHandler(cache, 2, 30.seconds))
+      val scheduler = `inline`(new ThumbPrefetchHandler(cache, 2, 30.seconds))
       def ask()(implicit s: DBSession) =
         ThumbPrefetchHandler.request(round.getId, round.contestId, Seq(juror.getId), None)
       // claimed by the inline scheduler (running), and as if it had covered the round up to `late` already
@@ -225,7 +225,8 @@ class ThumbPrefetchHandlerSpec extends ScopedDbSpec with FakeWikimedia with Afte
       val cache = new LocalImageCacheService(thumbsConfig(), system)
       val (round, Seq(file), Seq(juror)) = roundOf(ThumbSizes.Legacy, Seq("New_flipped"), 1)
       give(round, juror, file)
-      val scheduler = inline(new ThumbSwitchHandler(cache, 2, 30.seconds), new ThumbPrefetchHandler(cache, 2, 30.seconds))
+      val scheduler =
+        `inline`(new ThumbSwitchHandler(cache, 2, 30.seconds), new ThumbPrefetchHandler(cache, 2, 30.seconds))
       def prefetches = PoolTxRunner.read { implicit s =>
         JobJdbc.ofContest(round.contestId, Seq(ThumbPrefetchHandler.Kind), 10)
       }

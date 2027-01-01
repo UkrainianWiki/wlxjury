@@ -174,10 +174,10 @@ class RoundListCsvSpec extends Specification {
     }
 
     "take only an entries export's rows with status in, the others lines not taken, with their status (Q8)" in {
-      val export = RoundSourceController.EntriesHeader.mkString(",") + "\n" +
+      val `export` = RoundSourceController.EntriesHeader.mkString(",") + "\n" +
         "A.jpg,101,File:A.jpg,in,fill,,,,,,,,\nB.jpg,102,File:B.jpg,dq,fill,,,,,,,coi,\n" +
         "C.jpg,103,File:C.jpg,deleted,fill,,,,,,,,\nD.jpg,104,File:D.jpg,odd,fill,,,,,,,,\n"
-      val list = RoundListCsv.toList(utf8(export)).toOption.get
+      val list = RoundListCsv.toList(utf8(`export`)).toOption.get
       val parsed = RoundSourceSnapshot.parse(list)
       def line(n: Int) = RoundSourceSnapshot.Line(n, parsed.find(_._1 == n).get._2, parsed.find(_._1 == n).get._3, None)
       // a file's own status column, not an export's (no added_how): read as any other column, ignored

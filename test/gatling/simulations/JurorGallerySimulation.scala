@@ -1,14 +1,14 @@
 package gatling.simulations
 
-import gatling.setup.GatlingTestFixture
 import gatling.setup.{GatlingConfig, PoolWatcher}
+import gatling.setup.{GatlingTestFixture, StringParams}
 import io.gatling.core.Predef._
 import io.gatling.http.Predef._
 
 import scala.concurrent.duration._
 import scala.util.Random
 
-class JurorGallerySimulation extends Simulation {
+class JurorGallerySimulation extends Simulation with StringParams {
 
   private val baseUrl = GatlingTestFixture.baseUrl
   private val cfg = GatlingConfig

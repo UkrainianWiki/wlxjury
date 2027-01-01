@@ -53,7 +53,7 @@ class RoleValuesSpec extends Specification {
   "the contest role allowlist" should {
     "hold exactly the form's roles, never root or a marker" in {
       (User.ContestRoles === Set("no", "jury", "organizer", "admin", "board", "auditor", "staff")) and
-        (User.ContestRoles must not(contain(User.ROOT_ROLE))) and
+        (User.ContestRoles must not(contain(beEqualTo(User.ROOT_ROLE)))) and
         (User.ContestRoles.exists(_.startsWith("USER_ID_")) must beFalse)
     }
 

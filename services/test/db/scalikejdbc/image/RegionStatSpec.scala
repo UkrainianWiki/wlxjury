@@ -43,13 +43,13 @@ class RegionStatSpec extends ScopedRollbackDbSpec {
 
   "byRegionStat" should {
 
-    "return empty when no selections exist for the round" in new AutoRollbackDb {
+    "return empty when no selections exist for the round" in AutoRollbackDb { implicit session =>
       // no such round: an id below the database's first, 1,000,000
       val regions = SelectionQuery(roundId = Some(999L)).byRegionStat()
       regions must_== Map.empty
     }
 
-    "return one region code for images all from the same region" in new AutoRollbackDb {
+    "return one region code for images all from the same region" in AutoRollbackDb { implicit session =>
       val Seq(p1, p2, p3) = Unique.pageIds(3)
       val roundId = newRound()
       val Seq(userId) = newJurorIds(1)
@@ -66,7 +66,7 @@ class RegionStatSpec extends ScopedRollbackDbSpec {
       result.keys.toSeq.sorted must_== Seq("07")
     }
 
-    "return two distinct region codes for images from different regions" in new AutoRollbackDb {
+    "return two distinct region codes for images from different regions" in AutoRollbackDb { implicit session =>
       val Seq(p1, p2) = Unique.pageIds(2)
       val roundId = newRound()
       val Seq(userId) = newJurorIds(1)
@@ -82,7 +82,7 @@ class RegionStatSpec extends ScopedRollbackDbSpec {
       result.keys.toSeq.sorted must_== Seq("07", "14")
     }
 
-    "return the regions when the monument list was never loaded" in new AutoRollbackDb {
+    "return the regions when the monument list was never loaded" in AutoRollbackDb { implicit session =>
       val Seq(p1, p2, p3) = Unique.pageIds(3)
       val roundId = newRound()
       val Seq(userId) = newJurorIds(1)
@@ -99,7 +99,7 @@ class RegionStatSpec extends ScopedRollbackDbSpec {
       result.keys.toSeq.sorted must_== Seq("07", "14")
     }
 
-    "filter by userId — juror sees only their own regions" in new AutoRollbackDb {
+    "filter by userId — juror sees only their own regions" in AutoRollbackDb { implicit session =>
       val Seq(p1, p2) = Unique.pageIds(2)
       val roundId = newRound()
       val Seq(userId3, userId4) = newJurorIds(2)
@@ -119,7 +119,7 @@ class RegionStatSpec extends ScopedRollbackDbSpec {
       resultUser4.keys.toSeq must_== Seq("14")
     }
 
-    "not include regions from a different round" in new AutoRollbackDb {
+    "not include regions from a different round" in AutoRollbackDb { implicit session =>
       val Seq(p1, p2) = Unique.pageIds(2)
       val round1 = newRound()
       val round2 = newRound()

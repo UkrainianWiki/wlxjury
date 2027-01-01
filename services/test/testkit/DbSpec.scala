@@ -36,7 +36,7 @@ abstract class DbSpecBase extends Specification with TestDb with BeforeAll with 
   *
   * A spec that needs more before each example overrides `before` and calls `super.before`; one
   * that still needs empty tables before each example mixes in [[CleanTablesEachExample]] with its reason; one
-  * whose examples roll back instead (`new AutoRollbackDb { }`) extends [[RollbackDbSpec]] or [[ScopedRollbackDbSpec]]. An
+  * whose examples roll back instead (`AutoRollbackDb { implicit session => }`) extends [[RollbackDbSpec]] or [[ScopedRollbackDbSpec]]. An
   * abstract class, so that the traits' forwarders are generated once, not in each spec (plan
   * 2026-11-30-test-framework-evaluation.md §5.1's base classes).
   */
@@ -59,7 +59,7 @@ abstract class ScopedDbSpec extends DbSpecBase with ExamplesAtOnce {
 }
 
 /** What [[RollbackDbSpec]] and [[ScopedRollbackDbSpec]] share: a DAO spec on the shared test database whose examples
-  * clean up after themselves: each rolls back (`new AutoRollbackDb { }`) or reads only the schema; the rows the
+  * clean up after themselves: each rolls back (`AutoRollbackDb { implicit session => }`) or reads only the schema; the rows the
   * examples before it committed stay (the cleanup runs once per JVM, testing practices §2.1a). The container and the
   * migrations before the first example (`SharedTestDb.init()`) and the DAO accessors and fixtures of [[TestDb]]; no
   * truncation before each example. A spec that reads committed data (a DAO method on `autoSession`) extends
@@ -75,7 +75,7 @@ abstract class RollbackDbSpecBase extends Specification with TestDb with BeforeA
 
   /** The session of the spec's own reads outside an example's transaction: the auto session, which each
     * DAO method once defaulted to (the explicit-sessions plan's `readers-no-default`; the maintainer's
-    * decision of 2026-12-19). Named `session`, as `AutoRollbackDb`'s is: inside `new AutoRollbackDb { }`
+    * decision of 2026-12-19). Named `session`, as `AutoRollbackDb`'s is: inside `AutoRollbackDb { implicit session => }`
     * the example's own transaction shadows this one.
     */
   protected implicit val session: DBSession = AutoSession

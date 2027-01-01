@@ -39,8 +39,8 @@ class ConnectionPoolConfigSpec extends Specification with SerialGroup {
     "not enable the modules that start ScalikeJDBC's own pool (PlayInitializer)" in {
       val modules = prod.getStringList("play.modules.enabled").asScala
       (modules must contain("scalikejdbc.PlayDBApiAdapterModule")) and
-        (modules must not(contain("scalikejdbc.PlayModule"))) and
-        (modules must not(contain("scalikejdbc.PlayFixtureModule")))
+        (modules must not(contain(beEqualTo("scalikejdbc.PlayModule")))) and
+        (modules must not(contain(beEqualTo("scalikejdbc.PlayFixtureModule"))))
     }
 
     "give Play's HikariCP pool, ScalikeJDBC's default pool, the configured size" in {

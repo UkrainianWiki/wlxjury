@@ -1,7 +1,7 @@
 package gatling.simulations
 
-import gatling.setup.GatlingTestFixture
 import gatling.setup.{GatlingConfig, PoolWatcher}
+import gatling.setup.{GatlingTestFixture, StringParams}
 import io.gatling.core.Predef._
 import io.gatling.http.Predef._
 
@@ -15,7 +15,7 @@ import scala.util.Random
   * round's Matching files (`/contest/:id/files/tiles`, `/admin/rounds/:id/files/tiles`, G-5's lists of the contest),
   * each batch by its page's offset. Batch size `-Dgatling.batch` (default 24).
   */
-class GalleryChunkSimulation extends Simulation {
+class GalleryChunkSimulation extends Simulation with StringParams {
 
   private val baseUrl = GatlingTestFixture.baseUrl
   private val cfg = GatlingConfig
@@ -42,7 +42,7 @@ class GalleryChunkSimulation extends Simulation {
       .get(url)
       .header("X-Requested-With", "XMLHttpRequest")
       .header("X-Timing-Label", name)
-      .check(status.is(200), header("X-Wlx-Chunk").is("1"),
+      .check(status.is(200), header(named("X-Wlx-Chunk")).is("1"),
         regex("""data-next-chunk="([^"]+)"""").optional.saveAs("next"))
 
   private val scn = scenario("Gallery Chunks")

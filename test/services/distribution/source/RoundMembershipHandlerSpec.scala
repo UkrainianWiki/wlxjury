@@ -1270,9 +1270,12 @@ class RoundMembershipHandlerSpec extends ScopedDbSpec with RoundMembershipHandle
       // the fake's own `files` hides the example's inside it
       val (file8, file9, title9) = (files(8), files(9), files.title(9))
       // Commons: the contest's files 1-12 and 13 outside it; the category's 5, 6, 8 and 13
+      val listed = (1L to 13L).map(i => FakeFile(images(Seq(i)).head))
+      val members = Map("Category:Cat" -> files(Seq(5L, 6L, 8L, 13L)))
+      // the arguments are values of their own: Scala 3.9.0 compiles captures inside the constructor's arguments of
+      // an anonymous class that captures too into bytecode the JVM refuses (VerifyError)
       val commons =
-        new FakeCommonsSource((1L to 13L).map(i => FakeFile(images(Seq(i)).head)),
-          members = Map("Category:Cat" -> files(Seq(5L, 6L, 8L, 13L)))) {
+        new FakeCommonsSource(listed, members = members) {
           override def listFileTitles(source: ImportSource, cursor: JsObject,
               limit: Int): FileTitlePage = {
             listings.incrementAndGet()

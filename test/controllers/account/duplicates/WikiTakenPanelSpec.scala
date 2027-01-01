@@ -356,7 +356,7 @@ class WikiTakenPanelSpec extends ScopedAppDbSpec with AccountTestSupport {
         val shown = route(app, request(Some(sessionToken))).get
         status(shown) === BAD_REQUEST
         val add = item(contentAsString(shown), elsewhere).selectFirst("form.wiki-taken-add")
-        add.select("input[name=csrfToken]").attr("value") must not(beEmpty)
+        add.select("input[name=csrfToken]").attr("value") must not(beEmpty[String])
 
         // the panel's add without the token: refused, nothing added
         val addRefused = route(app,

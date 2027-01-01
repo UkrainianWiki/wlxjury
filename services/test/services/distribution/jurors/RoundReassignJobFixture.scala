@@ -56,7 +56,7 @@ trait RoundReassignJobFixture extends TestDb { this: Specification =>
       atVerify.foreach { f => atVerify = None; f() }
   }
 
-  protected def inline(h: RoundRebalanceHandler): (RoundRebalanceService, JobScheduler) = {
+  protected def `inline`(h: RoundRebalanceHandler): (RoundRebalanceService, JobScheduler) = {
     val s = TestRoundServices.inlineScheduler(h)
     (new RoundRebalanceService(s), s)
   }

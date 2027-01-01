@@ -192,7 +192,7 @@ class NavbarMenusViewSpec extends AppSpec {
     "be named beside the round's name for a juror of one round, who has no round menu" in {
       val doc = render(juror, Some(RoundList(rated, juror.getId)), pageRounds = Seq(rated),
         facts = NavbarFacts(criterion = Some(science)))
-      (menus(doc) must not(contain("round-menu"))) and
+      (menus(doc) must not(contain(beEqualTo("round-menu")))) and
         (doc.select("li.nav-item > span.navbar-text").asScala.map(_.text).take(2).toSeq ===
           Seq("Stars", "Rate: Scientific value"))
     }
@@ -287,8 +287,8 @@ class NavbarMenusViewSpec extends AppSpec {
     "not be shown in a comments-only round, nor to a juror without files there" in {
       val talk = render(juror, Some(RoundList(commentsOnly, juror.getId)), commented = Some(0))
       val none = render(juror, Some(RoundList(binary, juror.getId)), rates = RateDistribution.empty)
-      (menus(talk) must not(contain("votes-menu"))) and (menus(talk) must contain("comments-menu")) and
-        (menus(none) must not(contain("votes-menu")))
+      (menus(talk) must not(contain(beEqualTo("votes-menu")))) and (menus(talk) must contain("comments-menu")) and
+        (menus(none) must not(contain(beEqualTo("votes-menu"))))
     }
 
     "count one juror's votes for the organisers, not all the jurors' together" in {
@@ -378,9 +378,9 @@ class NavbarMenusViewSpec extends AppSpec {
     }
 
     "not be shown without the list's commented files, nor off a round's list" in {
-      (menus(render(juror, Some(own))) must not(contain("comments-menu"))) and
+      (menus(render(juror, Some(own))) must not(contain(beEqualTo("comments-menu")))) and
         (menus(render(organizer, None, selected = Some(binary), facts = staffFacts, commented = Some(1))) must
-          not(contain("comments-menu")))
+          not(contain(beEqualTo("comments-menu"))))
     }
   }
 

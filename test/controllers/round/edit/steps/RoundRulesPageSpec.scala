@@ -540,7 +540,8 @@ class RoundRulesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with Ro
               s"${who.name}: h2s")
         }
         val setUp = doc(app, a.admin, rules(ready))
-        (seen.flatten must beEmpty) and (setUp.select("form#round-form").attr("action") === "/admin/rounds/save") and
+        (seen.flatten[String] must beEmpty) and (setUp.select("form#round-form").attr(
+          "action") === "/admin/rounds/save") and
           (setUp.select("#round-frame form[action^=/admin/rounds/save]").size === 1) and
           (setUp.select("input[name=section]").size === 0)
       }
@@ -597,15 +598,15 @@ class RoundRulesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with Ro
         // renamed by Name and track's save after this form was loaded: the confirmation names it as saved (review of #373)
         TestData.setRoundColumns(id, "name" -> "Renamed meanwhile")
         val before = roundRow(id)
-        val given = route(app,
+        val `given` = route(app,
           FakeRequest(POST, form.attr("action"))
             .withFormUrlEncodedBody((posted(form).filterNot(f => f._1 == "csrfToken") :+ ("newImages" -> "true")): _*)
             .withSession(Secured.UserName -> c.admin.email).withHeaders(ACCEPT_LANGUAGE -> "en").withCSRFToken)
           .get
-        status(given)
+        status(`given`)
         val after = roundRow(id)
-        (status(given) === SEE_OTHER) and (redirectLocation(given) must beSome(rules(r))) and
-          (flash(given).get("success") must beSome(messagesEn(app)("round.new.files.started",
+        (status(`given`) === SEE_OTHER) and (redirectLocation(`given`) must beSome(rules(r))) and
+          (flash(`given`).get("success") must beSome(messagesEn(app)("round.new.files.started",
             messagesEn(app)("round.label.named", "Renamed meanwhile")))) and
           (Seq("name", "track", "exclude_coi", "rates", "distribution", "average_rule", "directions").map(after) ===
             Seq("name", "track", "exclude_coi", "rates", "distribution", "average_rule", "directions").map(before)) and
@@ -960,7 +961,7 @@ class RoundRulesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with Ro
           Seq("section" -> "coi", "name" -> "Json"),
           Seq("section" -> "new-files", "name" -> "Json", "excludeCoi" -> "true"))
         val seen = for ((phase, body) <-
-            Seq(Phase.Stopped, Phase.Open).flatMap(p => bodies.map(p -> _)) :+ (Phase.Ready -> bodies.head)) yield {
+              Seq(Phase.Stopped, Phase.Open).flatMap(p => bodies.map(p -> _)) :+ (Phase.Ready -> bodies.head)) yield {
           val id = roundIn(c, phase).getId
           if (body.contains("section" -> "coi"))
             SQL(s"UPDATE round SET exclude_coi = 1, created_at = created_at WHERE id = $id").update.apply()
@@ -989,11 +990,11 @@ class RoundRulesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with Ro
             "sourceControlsShown" -> "true", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
             "sourcePreview" -> "true",
             "excludeRounds[]" -> busy.getId.toString))
-        val given = postAs(app, admin, "/admin/rounds/save",
+        val `given` = postAs(app, admin, "/admin/rounds/save",
           Seq("id" -> r.getId.toString, "section" -> "new-files", "newImages" -> "true"))
         def holds(res: Future[Result]) = Jsoup.parse(contentAsString(res)).select("#round-form-wait").attr("data-form")
         (status(preview) === BAD_REQUEST) and (holds(preview) === "round-form") and
-          (status(given) === BAD_REQUEST) and (holds(given) === "round-rules-new-files-form")
+          (status(`given`) === BAD_REQUEST) and (holds(`given`) === "round-rules-new-files-form")
       }
     }
 
@@ -1028,10 +1029,11 @@ class RoundRulesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with Ro
         val admin = Who("admin", Some(c.admin), Some(c.id))
         def confirm(d: Document, scope: String) =
           Option(d.selectFirst(s"$scope [data-to-contest-confirm=extrasToContest]"))
-        val given = doc(app, admin, rules(roundIn(c, Phase.Stopped)))
+        val `given` = doc(app, admin, rules(roundIn(c, Phase.Stopped)))
         val setUp = doc(app, admin, rules(roundIn(c, Phase.Ready)))
-        (confirm(given, "#round-rules-new-files-form").map(_.hasAttr("data-to-contest-unless")) must beSome(false)) and
-          (confirm(given, "#round-rules-new-files-form").map(_.attr("data-to-contest-list")) must beSome(
+        (confirm(`given`, "#round-rules-new-files-form").map(_.hasAttr("data-to-contest-unless")) must beSome(
+          false)) and
+          (confirm(`given`, "#round-rules-new-files-form").map(_.attr("data-to-contest-list")) must beSome(
             "fileList")) and
           (confirm(setUp, "form#round-form").map(_.attr("data-to-contest-unless")) must beSome(
             "listToContest categoryToContest"))

@@ -56,7 +56,7 @@ class RoundCriteriaStarsSpec extends ScopedRollbackDbSpec {
   }
 
   "a round's criteria count" should {
-    "be the round's criteria, none without them, whatever its votes' rates" in new AutoRollbackDb {
+    "be the round's criteria, none without them, whatever its votes' rates" in AutoRollbackDb { implicit session =>
       val plain = insertRated(rated)
       val round = insertRated(rated.copy(criterionIds = Seq(6L, 7L)))
       val other = insertRated(rated.copy(criterionIds = Seq(6L, 7L, 8L, 9L)))

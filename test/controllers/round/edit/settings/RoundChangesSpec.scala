@@ -175,8 +175,9 @@ class RoundChangesSpec extends ScopedAppDbSpec {
           (values.get("rates") === Some(JsNull -> JsString("1-5 rating"))) and
           (values.get("minMpx") === Some(JsNull -> JsNumber(2))) and
           (values.get("previous") === Some(JsNull -> Json.arr(round.getId))) and
-          (values.keySet must not(contain("active"))) and (values.keySet must not(contain("status"))) and
-          (values.keySet must not(contain("excludeCoi")))
+          (values.keySet must not(contain(beEqualTo("active")))) and (values.keySet must not(
+            contain(beEqualTo("status")))) and
+          (values.keySet must not(contain(beEqualTo("excludeCoi"))))
       }
     }
   }

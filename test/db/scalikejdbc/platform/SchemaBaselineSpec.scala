@@ -70,7 +70,7 @@ class SchemaBaselineSpec extends Specification with SerialGroup {
             Files.createDirectories(outputFile.toPath.getParent)
             Files.writeString(outputFile.toPath, sql)
 
-            sql must not(beEmpty)
+            sql must not(beEmpty[String])
           }
         } finally {
           if (SharedTestDb.isStarted) SharedTestDb.reregisterDefault()

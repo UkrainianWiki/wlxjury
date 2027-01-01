@@ -152,7 +152,7 @@ class RetiredRoundPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         (hit("""href="/admin/rounds/source/5/report"""") must beFalse) and
         (hit("""fetch('/admin/rounds/source/' + id + '/report')""") must beFalse) and
         (retiredPaths must contain("/admin/rounds/source/:id")) and (retiredPaths must not(
-          contain("/admin/rounds/source/:id/report"))) and
+          contain(beEqualTo("/admin/rounds/source/:id/report")))) and
         // the paths of the block today, likewise
         (retiredPaths.flatMap(written).exists(
           _.findFirstIn("""fetch('/admin/rounds/' + id + '/review/file/' + page)""").isDefined) must beTrue) and

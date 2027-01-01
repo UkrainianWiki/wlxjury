@@ -162,7 +162,7 @@ class TestForksSpec extends Specification {
     "keep every spec once, in the given order within a group" in {
       val specs = Seq("e", "d", "c", "b", "a")
       val groups = TestForks.balance(specs, durations, 2)
-      (groups.flatten.sorted === specs.sorted) and
+      (groups.flatten[String].sorted === specs.sorted) and
         (groups.forall(group => group === specs.filter(group.contains)) must beTrue)
     }
     "put the longest specs first, each where the least time is (longest processing time first)" in {
@@ -227,7 +227,7 @@ class TestForksSpec extends Specification {
       val more = Seq("e", "s2", "d", "c", "s1", "b", "a")
       val all = times ++ Map("b" -> 6.0, "c" -> 5.0, "d" -> 4.0, "e" -> 1.0)
       val groups = TestForks.balance(more, all, 3, serial, inFlight = 4)
-      (groups.flatten.sorted === more.sorted) and
+      (groups.flatten[String].sorted === more.sorted) and
         (groups.forall(group => group === more.filter(group.contains)) must beTrue)
     }
   }

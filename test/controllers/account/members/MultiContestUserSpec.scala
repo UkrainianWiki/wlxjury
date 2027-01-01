@@ -5,7 +5,7 @@ import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{PasswordUse, Round, RoundUser, User, UserContest, UserContestJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import play.api.Application
 import play.api.i18n.{Lang, MessagesImpl}
 import play.api.mvc.{ControllerComponents, Result}
@@ -21,7 +21,7 @@ import java.time.ZonedDateTime
 import scala.concurrent.Future
 
 /** One account per email, in several contests with a role in each. */
-class MultiContestUserSpec extends ScopedAppDbSpec with Mockito {
+class MultiContestUserSpec extends ScopedAppDbSpec with IdiomaticMockito with ArgumentMatchersSugar {
 
   private def mailer = mock[SMTPOrWikiMail]
 
@@ -94,7 +94,8 @@ class MultiContestUserSpec extends ScopedAppDbSpec with Mockito {
         User.findById(alice.getId).flatMap(_.password) === Some("hash")
         UserContestJdbc.findByUser(alice.getId) ===
           Seq(UserContest(alice.getId, second, "organizer"), UserContest(alice.getId, first, "jury"))
-        there was one(mail).sendMail(any[User], any[User], any[String], contain("EXISTING"))
+        mail.sendMail(any[User], any[User], any[String], argThat((_: String).contains("EXISTING"))) wasCalled once
+        ok
       }
     }
 
@@ -108,7 +109,8 @@ class MultiContestUserSpec extends ScopedAppDbSpec with Mockito {
         userService(mail).createUser(bob, User("", bob.email, roles = Set("jury")), Some(firstContest))(messages)
 
         UserContestJdbc.findByUser(bob.getId) === Seq(UserContest(bob.getId, first, "admin"))
-        there was no(mail).sendMail(any[User], any[User], any[String], any[String])
+        mail.sendMail(any[User], any[User], any[String], any[String]) wasNever called
+        ok
       }
     }
   }

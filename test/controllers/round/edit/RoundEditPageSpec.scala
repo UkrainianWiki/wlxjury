@@ -79,7 +79,7 @@ class RoundEditPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with Rou
         val html = contentAsString(route(app, get(s"/admin/rounds/new?contestId=${contest.getId}", admin)).get)
         html must contain("javascripts/category-suggest.js")
         forall(Seq("source", "excludeCategory")) { id =>
-          s"""<input[^>]*id="$id"[^>]*>""".r.findFirstIn(html) must beSome.which(
+          s"""<input[^>]*id="$id"[^>]*>""".r.findFirstIn(html) must beSome[String].which(
             _.contains("""data-category-suggest="category""""))
         }
       }
@@ -545,7 +545,7 @@ class RoundEditPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with Rou
           minMpx = Some(2), distributing = true, status = Some(Round.Status.Draft)))
         val doc = editPage(app, contest, admin, round)
         (doc.getElementById("round-rules-files").attr("data-mode") === "open") and
-          (doc.select("#round-filters-locked").text must not(beEmpty))
+          (doc.select("#round-filters-locked").text must not(beEmpty[String]))
         // the multiple selects: hidden and disabled, their selected options listed, or None
         forall(Seq("previousRound", "excludeRounds", "regions")) { id =>
           val select = doc.getElementById(id)

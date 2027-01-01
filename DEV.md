@@ -1,6 +1,6 @@
 ## Running locally
 
-Install JDK 17 and sbt, start a MariaDB (10.6 or 10.11), and set `WLXJURY_DB_HOST`,
+Install JDK 21 and sbt, start a MariaDB (10.6 or 10.11), and set `WLXJURY_DB_HOST`,
 `WLXJURY_DB`, `WLXJURY_DB_USER` and `WLXJURY_DB_PASSWORD`.
 
 The app creates the tables (Flyway migrations), not the database or its user. Create them once

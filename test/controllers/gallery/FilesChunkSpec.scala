@@ -111,7 +111,7 @@ class FilesChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         continuous(c.admin)
         val doc = page(app, c.admin, c.id, s"/contest/${c.id}/files?n=10")
         val rest = batches(app, c.admin, c.id, doc)
-        val all = ids(doc) ++ rest.flatten
+        val all = ids(doc) ++ rest.flatten[Long]
         (ids(doc).size === 10) and (rest.map(_.size) === Seq(10, Files - 20)) and
           (all === (1 to Files).map(file(c, _))) and
           (nextChunk(doc).get must startWith(s"/contest/${c.id}/files/tiles?page=2")) and
@@ -281,11 +281,11 @@ class FilesChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val inRest = batches(app, c.admin, c.id, in)
         val gone = page(app, c.admin, c.id, s"/admin/rounds/${r.getId}/files?tab=deleted&n=10")
         val goneRest = batches(app, c.admin, c.id, gone)
-        ((ids(in) ++ inRest.flatten).sorted === (1 to 12).map(file(c, _))) and (ids(in).size === 10) and
+        ((ids(in) ++ inRest.flatten[Long]).sorted === (1 to 12).map(file(c, _))) and (ids(in).size === 10) and
           (inRest.map(_.size) === Seq(2)) and
           (nextChunk(in).get must startWith(s"/admin/rounds/${r.getId}/files/tiles?page=2")) and
           (nextChunk(in).get must contain("n=10")) and
-          ((ids(gone) ++ goneRest.flatten).sorted === (13 to Files).map(file(c, _))) and
+          ((ids(gone) ++ goneRest.flatten[Long]).sorted === (13 to Files).map(file(c, _))) and
           (goneRest.map(_.size) === Seq(3)) and
           (nextChunk(gone).get must startWith(s"/admin/rounds/${r.getId}/files/tiles?tab=deleted&page=2")) and
           (tiles(gone).forall(_.hasClass("wlx-tile-deleted")) must beTrue) and

@@ -20,13 +20,13 @@ object TestVoteWrites {
     def stripped(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit
 
     /** These files got votes in the round (a move into it). */
-    def given(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit
+    def `given`(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit
   }
 
   object Witness {
     val None: Witness = new Witness {
       def stripped(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = ()
-      def given(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = ()
+      def `given`(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = ()
     }
   }
 
@@ -79,7 +79,7 @@ object TestVoteWrites {
       val moved = moveVotes(newRoundId, oldRoundId, sqls"AND src.page_id = $pageId")
       // its votes left the old round; in the new one it has votes now (the moved ones, or those there already)
       witness.stripped(oldRoundId, moved)
-      witness.given(newRoundId, moved)
+      witness.`given`(newRoundId, moved)
     }
     RoundImageCounts.invalidate(oldRoundId, newRoundId)
     Round.settleDeletedFiles(newRoundId)

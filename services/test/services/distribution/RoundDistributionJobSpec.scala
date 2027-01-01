@@ -724,8 +724,9 @@ class RoundDistributionJobSpec extends ScopedDbSpec with RoundDistributionJobFix
       val probe = TestData.insertRound(template.copy(number = 99))
       val candidates = ImageJdbc.byRoundMerged(worst.getId, tally = true, grades = true)
         .filter(i => rejections(i.pageId) < 2).sortBy(i => (-i.votes.head.rate, i.pageId))
-      val expected = SelectTopByRating(8, worst)().apply(di.perImageFilters(probe, Seq(worst), Nil, Nil)(candidates))
-        .map(_.pageId).toSet
+      val expected =
+        SelectTopByRating(8, worst).apply().apply(di.perImageFilters(probe, Seq(worst), Nil, Nil)(candidates))
+          .map(_.pageId).toSet
       TestData.setRoundActive(worst.getId, active = true)
       val created = inlineService(new TestHandler(chunkRows = 3)).createNewRound(template, jurors.map(_.getId))
       (pageIds(created.getId) === expected) and (expected.size === 8) and
@@ -756,7 +757,7 @@ class RoundDistributionJobSpec extends ScopedDbSpec with RoundDistributionJobFix
             tally = true)
             .sortBy(i => (-i.votes.head.rate, i.pageId))
         val filtered = di.perImageFilters(probe, Seq(prev), Nil, Nil)(candidates)
-        SelectTopByRating(n, prev)().apply(filtered).map(_.pageId).toSet
+        SelectTopByRating(n, prev).apply().apply(filtered).map(_.pageId).toSet
       }
 
       def ties(prev: Round, n: Int): Boolean = { // the data must have ties at the cut

@@ -89,7 +89,7 @@ class RoundHeadingsSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           path <- paths(r)
         } yield checked(s"${phase.id}, ${who.email.takeWhile(_ != '.')}, $path", page(app, who, path),
           expected(who, c.organizer, path))
-        seen.flatten must beEmpty
+        seen.flatten[String] must beEmpty
       }
     }
 
@@ -104,7 +104,7 @@ class RoundHeadingsSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           who <- Seq(c.admin, c.organizer)
           path <- Seq(preview, lines)
         } yield checked(s"${who.email.takeWhile(_ != '.')}, $path", page(app, who, path), OK)
-        seen.flatten must beEmpty
+        seen.flatten[String] must beEmpty
       }
     }
   }

@@ -6,7 +6,7 @@ import controllers.{Secured, SessionLifetime}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.inject.bind
-import play.api.mvc.Result
+import play.api.mvc.{AnyContent, Request, Result}
 import play.api.routing.Router
 import play.api.test.FakeRequest
 import play.api.test.{Helpers, TestServer}
@@ -292,8 +292,8 @@ class SecurityHeadersSpec extends AppDbSpec with SerialGroup {
   "a response Play's server makes outside the filters" should {
     "carry the headers: a server error" in {
       import play.api.routing.sird.{GET => Get, _}
-      val action = Helpers.stubControllerComponents().actionBuilder { _ =>
-        throw new IllegalStateException("a failure the error handler answers")
+      val action = Helpers.stubControllerComponents().actionBuilder { (_: Request[AnyContent]) =>
+        (throw new IllegalStateException("a failure the error handler answers")): Result
       }
       val boom = Router.from { case Get(p"/boom") => action }
       ProductionFilters.withAppWith(Map.empty, bind[Router].toInstance(boom)) { app =>

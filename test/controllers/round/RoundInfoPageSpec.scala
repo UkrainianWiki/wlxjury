@@ -338,7 +338,7 @@ class RoundInfoPageSpec extends ScopedAppDbSpec {
         // the round's header names it, the page's h2 names the page (design D, step 3, part 2)
         (doc.select("h1").text === s"Round ${f.legacy.number}") and (doc.select(
           "h2#round-rules-name-heading").text === "Name and track") and
-          (text(doc, "source") must not(startWith("Source"))) and (text(doc, "source") must not(beEmpty))
+          (text(doc, "source") must not(startWith("Source"))) and (text(doc, "source") must not(beEmpty[String]))
       }
     }
 
@@ -351,7 +351,7 @@ class RoundInfoPageSpec extends ScopedAppDbSpec {
         val jurors = page(app, cast.email("admin"), s"/admin/rounds/${f.legacy.getId}/jurors")
         (stat.select("#round-stat-rating [data-field=rates]").text must contain("Yes/No")) and
           (stat.select("#round-stat-rating a:not(.help-link)").size === 0) and
-          (jurors.select("#round-jurors-rates-note").text must not(beEmpty)) and
+          (jurors.select("#round-jurors-rates-note").text must not(beEmpty[String])) and
           (isForm(page(app, cast.email("admin"), info(f.legacy)), f.legacy) must beTrue)
       }
     }

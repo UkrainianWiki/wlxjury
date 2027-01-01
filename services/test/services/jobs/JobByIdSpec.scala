@@ -84,8 +84,8 @@ class JobByIdSpec extends ScopedDbSpec {
     "be refused for an inline scheduler, which runs its jobs when they are started" in {
       // a started one is refused too: JobSchedulerSpec's, which may start a scheduler (the serial group)
       val h = new Steps(kind())
-      val inline = new JobScheduler(Seq(h), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
-      JobById.claim(inline, Unique.next()) must throwA[IllegalArgumentException]
+      val `inline` = new JobScheduler(Seq(h), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
+      JobById.claim(`inline`, Unique.next()) must throwA[IllegalArgumentException]
     }
   }
 }

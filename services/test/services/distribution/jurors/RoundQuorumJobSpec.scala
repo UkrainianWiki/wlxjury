@@ -48,7 +48,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       TestData.setRoundUserActive(r, b.getId, active = false)
       val asideBefore = asideRows(r)
       val preview = plan(round, 1)
-      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 2))
       val job = queued(change(service, round, 1, admin))
       val st = RoundRebalanceHandler.quorumStateOf(job)
       (job.status === JobStatus.Done) and
@@ -82,7 +82,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       val fx = jurorPages(r, b.getId).head
       sql"UPDATE images SET author = ${author(c)} WHERE page_id = $fx".update()
       val preview = plan(round, 3)
-      implicit val (service, _) = inline(new Hooks(chunkRows = 3))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 3))
       val job = queued(change(service, round, 3, admin))
       val st = RoundRebalanceHandler.quorumStateOf(job)
       val counts = perPage(r)
@@ -105,7 +105,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       val fx = jurorPages(r, a.getId).head
       sql"UPDATE images SET author = ${author(c)} WHERE page_id = $fx".update()
       val preview = plan(round, 3)
-      implicit val (service, _) = inline(new Hooks(chunkRows = 3))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 3))
       val job = queued(change(service, round, 3, admin))
       val st = RoundRebalanceHandler.quorumStateOf(job)
       (job.status === JobStatus.Done) and (rows(r, fx).map(_._1) must not(contain(c.getId))) and
@@ -146,7 +146,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       val (round, js, admin, _) = setUp(6, 1, jurors = 3)
       val r = round.getId
       sql"UPDATE user_contest SET role = 'no' WHERE user_id = ${js(2).getId}".update()
-      implicit val (service, _) = inline(new Hooks(chunkRows = 3))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 3))
       val before = perPage(r)
       val preview = RoundQuorum.preview(Round.findById(r).get, Some(3))
       (refusedKey(change(service, round, 3, admin)) must beSome(RoundQuorum.TooManyKey)) and
@@ -159,7 +159,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       val (round, js, admin, file) = setUp(4, 0, jurors = 3)
       val r = round.getId
       TestData.rateVote(file(1), js.head.getId, r, 1)
-      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 2))
       val down = queued(change(service, round, 2, admin))
       val afterDown = perPage(r)
       val up = queued(change(service, round, 0, admin))
@@ -178,7 +178,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       val (round, js, admin, file) = setUp(3, 2, jurors = 2)
       val r = round.getId
       val Seq(a, b) = js
-      implicit val (service, _) = inline(new Hooks(chunkRows = 10))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 10))
       val before = shown(round, 1)
       // one juror rates file 1: its other row still goes, the same tasks removed
       TestData.rateVote(file(1), a.getId, r, 1)
@@ -230,7 +230,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
         }.toLong
       val all = AverageRule.all.map(rule => rule -> keys(r, rule)).toMap
       val down = plan(round, 1)
-      implicit val (service, _) = inline(new Hooks(chunkRows = 4))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 4))
       queued(change(service, round, 1, admin))
       val trimmed = AverageRule.all.map(rule => rule -> keys(r, rule)).toMap
       val up = plan(round, 3)
@@ -257,7 +257,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       TestData.rateVote(file(2), a.getId, r, 1)
       val rated = keys(r, AverageRule.Rated)
       val down = plan(round, 1)
-      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 2))
       queued(change(service, round, 1, admin))
       (keys(r, AverageRule.Rated) === rated) and (down.aboveFiles === 1L) and (down.uneven === 1L) and
         (perPage(r)(file(1)) === 2) and (perPage(r).removed(file(1)).values.toSet === Set(1)) and clean(r)
@@ -277,7 +277,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       val assigned = keys(r, AverageRule.Assigned)
       val rated = keys(r, AverageRule.Rated)
       val down = plan(round, 1)
-      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 2))
       queued(change(service, round, 1, admin))
       val after = keys(r, AverageRule.Assigned)
       val rose = assigned.count { case (p, k) => (k, after(p)) match { case (Some(x), Some(y)) => y > x; case _ => false } }
@@ -296,7 +296,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       sql"UPDATE round SET active = FALSE, status = ${Round.Status.Paused} WHERE id = $r".update()
       val h = new Hooks(chunkRows = 2)
       h.failAt = Some(2)
-      val (service, scheduler) = inline(h)
+      val (service, scheduler) = `inline`(h)
       val job = queued(change(service, round, 1, admin))
       val afterFail = flags(r)
       scheduler.retry(job.id)
@@ -314,7 +314,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
         val outcomes = mutable.Buffer.empty[Round.StartStop]
         // after its "stop" step committed, the round held by the job: the Rounds page's Start or Stop
         h.afterStepN = Some(1 -> (() => outcomes += Round.setActiveOutcome(r, active = startedMeanwhile, admin.id)))
-        val (service, _) = inline(h)
+        val (service, _) = `inline`(h)
         val job = queued(change(service, round, 1, admin))
         (job.status aka s"started=$startedMeanwhile" must_== JobStatus.Done) and
           (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and
@@ -336,7 +336,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       val cancelled = idle.cancel(job.id).get
       (cancelled.status === JobStatus.Cancelled) and (busy must beAnInstanceOf[RoundRebalanceService.Busy]) and
         (perPage(r) === before) and (distribution(r) === 2) and (flags(r) === (true -> 0)) and
-        (changes(r).map(_._2).flatten must not(contain(RoundRebalanceHandler.Action.Quorum)))
+        (changes(r).map(_._2).flatten must not(contain(beEqualTo(RoundRebalanceHandler.Action.Quorum))))
     }
 
     "refuse other changes while half applied; refuse Retry once the round is finished; root abandons it" in {
@@ -344,7 +344,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       val r = round.getId
       val h = new Hooks(chunkRows = 2)
       h.failAt = Some(2)
-      val (service, scheduler) = inline(h)
+      val (service, scheduler) = `inline`(h)
       val job = queued(change(service, round, 1, admin))
       val fresh = Round.findById(r).get
       val (jury, _) = shown(fresh, 2)
@@ -396,7 +396,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       val r = round.getId
       val h = new Hooks(chunkRows = 2)
       h.failAt = Some(2)
-      val (service, _) = inline(h)
+      val (service, _) = `inline`(h)
       val job = queued(change(service, round, 1, admin))
       // a newer round_rebalance job of the round, done (as an add queued while the older one hadn't committed yet)
       sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
@@ -420,7 +420,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       TestData.rateVote(p, a.getId, r, 1)
       val h = new Hooks(chunkRows = 2)
       h.failAt = Some(2)
-      val (service, scheduler) = inline(h)
+      val (service, scheduler) = `inline`(h)
       val job = queued(change(service, round, 1, admin))
       val atEnd = RoundRebalanceHandler.quorumStateOf(job).ratedAtEnd
       // the round is open again: the juror clears the rating
@@ -444,7 +444,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       // marked deleted in the "verify" step's transaction (its votes not moved aside: only the figures are read)
       h.onVerify = Some { implicit s => sql"UPDATE images SET deleted_at = NOW() WHERE page_id = $fx".update() }
       val preview = plan(round, 3)
-      implicit val (service, _) = inline(h)
+      implicit val (service, _) = `inline`(h)
       val job = queued(change(service, round, 3, admin))
       val st = RoundRebalanceHandler.quorumStateOf(job)
       (preview.short === Map(RoundQuorum.Reason.Author -> 1L)) and (job.status === JobStatus.Done) and
@@ -456,7 +456,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       val (round, _, admin, _) = setUp(8, 2, jurors = 3)
       val h = new Hooks(chunkRows = 2)
       h.failAt = Some(2)
-      val (service, scheduler) = inline(h)
+      val (service, scheduler) = `inline`(h)
       val job = queued(change(service, round, 1, admin))
       val root = TestData.createAccountIn(User("Root", Unique.email("root"), isRoot = true))
       val edits = new RoundMembershipService(scheduler)

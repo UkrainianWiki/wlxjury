@@ -2,7 +2,7 @@ package controllers
 package site.http
 
 import db.scalikejdbc.{Round, RoundUser, SharedTestDb, User, UserContest, UserContestJdbc}
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import org.specs2.specification.{BeforeAll, BeforeEach}
 import play.api.Application
 import play.api.http.HttpEntity
@@ -15,7 +15,8 @@ import testkit.Unique
 
 class SecuredWithCc extends SecuredController(Helpers.stubControllerComponents())
 
-class SecuredSpec extends ScopedAppDbSpec with Mockito with BeforeAll with BeforeEach {
+class SecuredSpec extends ScopedAppDbSpec with IdiomaticMockito with ArgumentMatchersSugar with BeforeAll
+    with BeforeEach {
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = SharedTestDb.beforeExample()
 

@@ -126,11 +126,12 @@ class HelpLinksPageSpec extends ScopedAppDbSpec {
         (topics(doc) must containAllOf(Seq("edit-round", "distribute-new-files", "image-cache", "conflicts"))) and
           // its jurors, their texts and its rating are on Jurors and voting, which has their help (no Jurors panel, no
           // rating here: part 3 of the jurors and voting plan)
-          (topics(doc) must not(contain("round-jurors"))) and (topics(doc) must not(contain("rating-type"))) and
+          (topics(doc) must not(contain(beEqualTo("round-jurors")))) and (topics(doc) must not(
+            contain(beEqualTo("rating-type")))) and
           // the jurors per file are Jurors and voting's (question B3)
           (doc.select("#distribution_field").size === 0) and
-          (topics(doc) must not(contain("image-check"))) and
-          (topics(doc) must not(contain("create-round"))) and
+          (topics(doc) must not(contain(beEqualTo("image-check")))) and
+          (topics(doc) must not(contain(beEqualTo("create-round")))) and
           (doc.select("#round-header + #round-tab-help a.help-link").attr("data-help-topic") === "edit-round") and
           (doc.select("h1 a.help-link").size === 0) and
           (doc.select("#round-form #round-quorum-form-link").size === 0) and
@@ -179,7 +180,7 @@ class HelpLinksPageSpec extends ScopedAppDbSpec {
         val c = f.contest.getId
         def four(r: Round) = Seq(s"/admin/rounds/${r.getId}/rules", s"/admin/rounds/${r.getId}/files",
           s"/admin/rounds/${r.getId}/jurors", s"/roundstat/${r.getId}")
-        val given = four(f.round).map(p => p -> page(app, f.admin, p)) ++
+        val `given` = four(f.round).map(p => p -> page(app, f.admin, p)) ++
           Seq(s"/admin/rounds/${f.round.getId}/files", s"/roundstat/${f.round.getId}").map(p =>
             s"$p (organizer)" -> page(app, f.organizer, p))
         val settingUp = four(setUp).map(p => p -> page(app, f.admin, p)) :+
@@ -193,7 +194,7 @@ class HelpLinksPageSpec extends ScopedAppDbSpec {
         def header(doc: Document) =
           (topicsOf(doc, "#round-header a.help-link"), topicsOf(doc, "#round-header-name ~ a.help-link"),
             topicsOf(doc, "#round-header-state ~ a.help-link"), doc.select("h1 a.help-link").size)
-        val wrong = given.collect {
+        val wrong = `given`.collect {
           case (p, d) if header(d) != ((Seq("round-menu"), Seq("round-menu"), Nil, 0)) => s"$p: ${header(d)}"
         } ++
           settingUp.collect {
@@ -207,7 +208,7 @@ class HelpLinksPageSpec extends ScopedAppDbSpec {
               "setup-steps") ||
             newRound.select("#round-header-menu li a.help-link").size != 0)(
             s"new round: ${header(newRound)}")
-        val links = ((given ++ settingUp).map(_._2) :+ newRound).map { d =>
+        val links = ((`given` ++ settingUp).map(_._2) :+ newRound).map { d =>
           linksRight(d, d.select("#round-jurors-form a[href^='/admin/criteria?']").asScala.toSet).toResult
         }.reduce(_ and _)
         (wrong must beEmpty).toResult and
@@ -226,7 +227,7 @@ class HelpLinksPageSpec extends ScopedAppDbSpec {
         val f = fixture()
         val org = page(app, f.organizer, s"/roundstat/${f.round.getId}")
         val admin = page(app, f.admin, s"/roundstat/${f.round.getId}")
-        (topics(org) must contain("statistics")) and (topics(org) must not(contain("pause-juror"))) and
+        (topics(org) must contain("statistics")) and (topics(org) must not(contain(beEqualTo("pause-juror")))) and
           (topics(admin) must containAllOf(Seq("statistics", "pause-juror", "score"))) and
           // the page's help on the tab's help line under the round's header, as on the round's other tabs (the round's
           // frame, part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md; in the top bar before), not in
@@ -263,7 +264,7 @@ class HelpLinksPageSpec extends ScopedAppDbSpec {
           (org.select("dt[data-field=excludeCoi] a.help-link").attr("data-help-topic") === "leave-out-conflicts") and
           (admin.select("a.help-link[data-help-topic=leave-out-conflicts]").size must be_>=(1)) and
           // the repair of the round's file list is root's (its own test below)
-          (topics(admin) must not(contain("image-check"))) and
+          (topics(admin) must not(contain(beEqualTo("image-check")))) and
           linksRight(org) and linksRight(admin)
       }
     }
@@ -355,8 +356,8 @@ class HelpLinksPageSpec extends ScopedAppDbSpec {
         val monumentPath = s"/monuments/id/${f.monument}?contest=${f.contest.getId}&round=${f.round.getId}"
         val comments = page(app, f.juror, commentsPath)
         val monument = page(app, f.juror, monumentPath)
-        (topics(comments) must not(contain("comments-report"))) and
-          (topics(monument) must not(contain("monuments"))) and
+        (topics(comments) must not(contain(beEqualTo("comments-report")))) and
+          (topics(monument) must not(contain(beEqualTo("monuments")))) and
           linksRight(comments) and linksRight(monument)
       }
     }

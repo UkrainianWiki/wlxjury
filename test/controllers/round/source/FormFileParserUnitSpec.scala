@@ -93,7 +93,7 @@ class FormFileParserUnitSpec extends Specification {
     }
 
     "be said as a file too large when it declares more" in {
-      (FormFileParser.FileTooLarge must not(beEmpty)) and (overCap(
+      (FormFileParser.FileTooLarge must not(beEmpty[String])) and (overCap(
         declaring(Max + 64 * KiB + 1)) === FormFileParser.FileTooLarge) and
         (overCap(declaring(Long.MaxValue)) === FormFileParser.FileTooLarge)
     }

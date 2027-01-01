@@ -80,7 +80,7 @@ object GatlingCompare {
   /** Collect all simulation.log files produced on or after `afterMs`. */
   def collectLogs(gatlingDir: File, afterMs: Long): Map[String, File] = {
     Option(gatlingDir.listFiles())
-      .getOrElse(Array.empty)
+      .getOrElse(Array.empty[File])
       .flatMap { dir =>
         val log = new File(dir, "simulation.log")
         if (log.exists() && log.lastModified() >= afterMs) {

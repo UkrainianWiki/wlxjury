@@ -381,17 +381,18 @@ class RoundReviewJurorsReapplyPageSpec extends ScopedAppDbSpec {
         // in review with a vote row of rate 0 (a distribution that didn't finish): no vote, the rating free, its
         // criteria with it
         val givenCtx = newCtx()
-        val (given, givenJurors) = setUp()(givenCtx)
-        TestData.addRoundUsers(given, Seq(RoundUser(given.getId, givenJurors.head.getId, "jury", active = true)))
-        TestData.insertVote(givenCtx.file(1), 0, givenJurors.head.getId, given.getId)
-        val givenPage = page(given)(givenCtx)
+        val (givenRound, givenJurors) = setUp()(givenCtx)
+        TestData.addRoundUsers(givenRound, Seq(RoundUser(givenRound.getId, givenJurors.head.getId, "jury", active = true)))
+        TestData.insertVote(givenCtx.file(1), 0, givenJurors.head.getId, givenRound.getId)
+        val givenPage = page(givenRound)(givenCtx)
         // and with a cast vote: refused with that reason (the page then has no juror picker: the form posts the rating
         // alone)
-        TestData.rateVote(givenCtx.file(1), givenJurors.head.getId, given.getId, 1)
-        val votedPage = page(given)(givenCtx)
-        val votedFlash = flash(post(app, givenCtx.cast.email("admin"), distribute(given.getId), "voteType" -> "rated",
-          "maxRate" -> "7")(givenCtx))
-          .get("error")
+        TestData.rateVote(givenCtx.file(1), givenJurors.head.getId, givenRound.getId, 1)
+        val votedPage = page(givenRound)(givenCtx)
+        val votedFlash =
+          flash(post(app, givenCtx.cast.email("admin"), distribute(givenRound.getId), "voteType" -> "rated",
+            "maxRate" -> "7")(givenCtx))
+            .get("error")
         (takenPage.select("#voteType_help").text === taken) and
           (takenFlash must beSome(s"$taken Nothing was saved.")) and
           (takenRates === round.rates) and
@@ -401,7 +402,7 @@ class RoundReviewJurorsReapplyPageSpec extends ScopedAppDbSpec {
           (givenPage.select("#round-jurors-form #round-criteria").size === 1) and
           (votedPage.select("#voteType_help").text === voted) and
           (votedFlash must beSome(s"$voted Nothing was saved.")) and
-          (Round.findById(given.getId).get.rates === given.rates)
+          (Round.findById(givenRound.getId).get.rates === givenRound.rates)
       }
     }
 

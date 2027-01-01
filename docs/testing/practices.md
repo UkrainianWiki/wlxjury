@@ -75,7 +75,7 @@ database's) and `test/` (those with the Play app, §1.8e):
 | `testkit.ReadOnlyFixtureSpec[F]` | `AppDbSpec` with `BeforeAll` (`buildFixture` once, its roots `fixtureRows`) and `AroundEach` (the write check) | a spec through the Play app whose examples only read: `readApp { app => }` on `fixture` (§2.1b) |
 | `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.beforeExample()`: the id-keyed caches reset; the tables are emptied once per fork, §2.1a), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1), of the serial group (§2.7), alone since `three-beside` (§2.7a): a spec outside it extends `ScopedDbSpec` (`ExamplesAtOnceSpec`) |
 | `testkit.ScopedDbSpec` | `DbSpec` without `sequential` (both on `testkit.DbSpecBase`), with a `parallelReason` | a converted `DbSpec` spec, whose examples' rows are their own: its examples run at once (§2.7a) |
-| `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
+| `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `sequential` | a DAO spec whose examples roll back (`AutoRollbackDb { implicit session => }`) or read only the schema (§2.1) |
 | `testkit.ScopedRollbackDbSpec` | `RollbackDbSpec` without `sequential` (both on `testkit.RollbackDbSpecBase`), with a `parallelReason` | a converted `RollbackDbSpec` spec, whose examples' keys are their own: its examples run at once (§2.7a) |
 
 The database bases give a spec's reads and writes outside a transaction an implicit auto session,
@@ -88,6 +88,12 @@ inner implicit no priority. For the same reason a spec declares no implicit sess
 the base's, and names no other local value `s` where it reads (a series id is `sid`, a fixture `fx`,
 a scheduler `scheduler`): it would hide the base's. A spec without a database (a statement built but not
 run, a mocked repository) gives what takes a session `scalikejdbc.NoSession`, which fails if anything reads.
+
+In a specs2 spec a nested `Seq` is flattened with its element type given (`lines.flatten[String]`), a
+`Seq` of `Option`s as usual. *Why:* specs2's matchers put an implicit conversion from a `Seq` to a `Seq` of
+checks in scope, which Scala 3 picks for a bare `flatten`: the result holds specs2's `ValueCheck`s and not the
+elements, so an equality fails and a negative check (`must not(contain(token))`) passes whatever the
+lines say (found by the Scala 3 port, #608).
 
 A spec's own statements use its base's session: a statement, or a run of them, is not wrapped in
 `DB.autoCommit(implicit s => …)`, since on the auto session each bare statement already gets its own
@@ -467,7 +473,7 @@ is a counter per JVM: each test JVM has its own database (§8.5), whose rows sta
 ## 2. Isolation and the shared server
 
 **2.1 Choose isolation by session.** Pure DAO specs with the session threaded:
-`new AutoRollbackDb { }` (specs2, in a `testkit.RollbackDbSpec`) or `dbTest { session => }`
+`AutoRollbackDb { implicit session => }` (specs2, in a `testkit.RollbackDbSpec`) or `dbTest { session => }`
 (`AutoRollbackMunitDb`). Anything that
 goes through a service, `autoSession` or a Play app commits: `testkit.DbSpec` or `testkit.AppDbSpec`
 (§1.4), whose examples run beside the rows of the examples before them, the tables emptied once per
@@ -477,7 +483,7 @@ rollback transaction is invisible to it (`SecuredController.userFromRequest`, `G
 
 | Scenario | Approach |
 |---|---|
-| Pure DAO tests (session explicitly threaded) | extend `testkit.RollbackDbSpec`, `new AutoRollbackDb { }` (specs2); or `dbTest { session => }` (`AutoRollbackMunitDb`) |
+| Pure DAO tests (session explicitly threaded) | extend `testkit.RollbackDbSpec`, `AutoRollbackDb { implicit session => }` (specs2); or `dbTest { session => }` (`AutoRollbackMunitDb`) |
 | Service/controller tests (`autoSession` internally) | extend `testkit.DbSpec`: `BeforeAll` + `BeforeEach(SharedTestDb.beforeExample())`; the example's rows are its own (§2.1a) |
 | Tests needing a running Play app | extend `testkit.AppDbSpec` (`PlayTestDb`), call `testDbApp { implicit app => }` |
 | Tests through the Play app whose examples only read | extend `testkit.ReadOnlyFixtureSpec[F]`: the fixture built once (`buildFixture`), `readApp { app => }` (§2.1b) |
@@ -778,7 +784,7 @@ measure one (a pool of 40 at 6 specs in flight ran as the rule's 16).
 **2.4a The pool refuses a second connection** (enforced; the explicit-sessions plan's `nesting-guard`). While a
 session of the runner is open (`PoolTxRunner`'s `write`, `localTx`, `read` and `autoCommit`, its quiet ones), its
 thread is marked (`db.scalikejdbc.OpenSessions`), and so is an example's own transaction (the body of
-`new AutoRollbackDb { }`, `dbTest`). The specs' pools (`HikariTestPool(…, refuseNested = true)`: `SharedTestDb`'s and
+`AutoRollbackDb { implicit session => }`, `dbTest`). The specs' pools (`HikariTestPool(…, refuseNested = true)`: `SharedTestDb`'s and
 the ones a spec registers for its examples) refuse a borrow from a marked thread with `NestedBorrows.Refused`: an auto
 session's statement (an ORM finder's default, an explicit `AutoSession`), another runner session or a `DB.readOnly`
 inside one is a second connection, where a request would hold two of the pool's (db §5.1, §5.2), and the test fails

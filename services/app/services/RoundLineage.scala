@@ -484,7 +484,7 @@ object RoundLineage {
     val indegree = mutable.Map(rounds.map(r => r.getId -> previous(r.getId).size): _*)
     val later: Map[Long, Seq[Long]] =
       rounds.flatMap(r => previous(r.getId).map(_ -> r.getId)).groupMap(_._1)(_._2)
-    val ready = mutable.PriorityQueue.empty[Long](Ordering[Long].reverse)
+    val ready = mutable.PriorityQueue.empty[Long](using Ordering[Long].reverse)
     indegree.collect { case (id, 0) => id }.foreach(ready.enqueue(_))
     while (ready.nonEmpty) {
       val id = ready.dequeue()

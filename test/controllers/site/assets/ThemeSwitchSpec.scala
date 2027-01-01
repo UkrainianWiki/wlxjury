@@ -5,7 +5,7 @@ import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{PasswordUse, User, UserContestJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import play.api.Application
 import play.api.mvc.{ControllerComponents, Cookie, Result}
 import play.api.test.CSRFTokenHelper._
@@ -24,7 +24,7 @@ import scala.concurrent.Future
   * auto in the signed-in user's own row and in the theme cookie, and goes back to a local
   * page. Signing in and saving the own profile set the cookie from the user's row.
   */
-class ThemeSwitchSpec extends ScopedAppDbSpec with Mockito {
+class ThemeSwitchSpec extends ScopedAppDbSpec with IdiomaticMockito with ArgumentMatchersSugar {
 
   /** What [[setUp]] built: the two contests' ids and the accounts' emails, each the example's own. */
   private final case class World(ten: Long, twenty: Long, email: String, otherEmail: String, rootEmail: String,

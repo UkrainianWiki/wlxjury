@@ -303,7 +303,7 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
         (items(admin, s"/admin/rounds?contestId=$e") === List("menu-contest-files", "menu-users", "menu-rounds")) and
           (items(admin, s"/admin/users?contestId=$e") === List("menu-contest-files", "menu-users", "menu-rounds")) and
           (items(org, s"/contest/$e/files") === List("menu-contest-files")) and
-          (items(f.root, s"/admin/users?contestId=$e") must not(contain("menu-statistics"))) and
+          (items(f.root, s"/admin/users?contestId=$e") must not(contain(beEqualTo("menu-statistics")))) and
           // reached by hand, the current round's statistics are a state page, not an error
           (status(get(app, org, s"/roundstat?contestId=$e")) === OK) and
           (status(get(app, admin, s"/roundstat?contestId=$e")) === OK)

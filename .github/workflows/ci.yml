@@ -178,7 +178,7 @@ jobs:
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       # sbt 1.x: without setup-sbt's sbt 2.x disk cache, whose post step hashes the whole
       # checkout (it failed on a file sbt was removing as it exited: browser tests, #358, #359)
@@ -201,7 +201,7 @@ jobs:
       - name: scalawiki (interim, from source)
         uses: ./.github/actions/scalawiki
         with:
-          jdk: 17
+          jdk: 21
 
       # What the cache lacks, fetched before the tests and retried past Maven Central's HTTP 429
       - name: sbt dependencies
@@ -366,7 +366,7 @@ jobs:
         if: steps.lookup.outputs.cache-hit != 'true'
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       # sbt 1.x, without setup-sbt's sbt 2.x disk cache (as in the test job)
       - uses: sbt/setup-sbt@ecad189dd245444b9ae0a0cd5922fd938b88906f # v1.5.12
@@ -382,7 +382,7 @@ jobs:
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: ./.github/actions/scalawiki
         with:
-          jdk: 17
+          jdk: 21
 
       # scalafmtSbt, not the check: it fetches the scalafmt that .scalafmt.conf names (as the
       # Format job's fmtCheck does) and fails on nothing; it may rewrite this runner's copy of the

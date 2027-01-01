@@ -235,7 +235,7 @@ class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.Wit
         forall(for (o <- orders; flt <- filters; size <- Seq(1, 2, 5)) yield (o, flt, size)) {
           case ((orderName, order), (filterName, filter), size) =>
             val pages = allPages(f, app, f.jurorAEmail, round.getId, size, Some(filterName), Some(orderName))
-            val all = pages.flatten
+            val all = pages.flatten[Long]
             val expected = wholeList(round, a, filter, order)
             (all === expected) and (all.distinct === all) and (pages.dropRight(1).forall(_.size == size) must beTrue)
         }

@@ -150,7 +150,7 @@ class JobSchedulerSpec extends ScopedDbSpec {
   }
 
   /** An inline scheduler: it never polls (a job runs in `started`), so it claims no contest's jobs. */
-  private def inline(handlers: Seq[JobHandler]): JobScheduler =
+  private def `inline`(handlers: Seq[JobHandler]): JobScheduler =
     new JobScheduler(handlers, JobScheduler.Settings(mode = JobScheduler.Mode.Inline), claimContests = Some(Set.empty))
 
   /** A contest of the example's own, for its jobs: the id the database assigns. */
@@ -383,7 +383,7 @@ class JobSchedulerSpec extends ScopedDbSpec {
         }
         override def onFailed(job: Job, ctx: StepContext): JsObject = { failedWith.add(job.failure); job.state }
       }
-      val sch = inline(Seq(h))
+      val sch = `inline`(Seq(h))
       val queued = DB.localTx(implicit s => sch.enqueue(newJob("checking", 3, c))).toOption.get
       sch.started(queued.id)
       val job = JobJdbc.findById(queued.id).get
@@ -714,7 +714,7 @@ class JobSchedulerSpec extends ScopedDbSpec {
     "fetch and write in the starting call when inline" in {
       val c = contest()
       val paging = new PagingHandler("paging")
-      val s = inline(Seq(paging))
+      val s = `inline`(Seq(paging))
       val job = DB.localTx(implicit session => s.enqueue(newJob("paging", 3, c))).toOption.get
       s.started(job.id)
       status(job.id) === JobStatus.Done
@@ -735,7 +735,7 @@ class JobSchedulerSpec extends ScopedDbSpec {
     "claim a job when it is created and run it to its end in the starting call" in {
       val c = contest()
       val h = new CountingHandler("count")
-      val s = inline(Seq(h))
+      val s = `inline`(Seq(h))
       val job = DB.localTx(implicit session => s.enqueue(newJob("count", 4, c))).toOption.get
       job.status === JobStatus.Running
       job.owner === Some(s.instanceId)

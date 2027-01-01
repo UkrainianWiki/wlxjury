@@ -60,7 +60,7 @@
    a refused save's errors: all listed at the top (round/edit/errorSummary), each also at its field,
    its section open (RoundFormErrors) *@
 
-@implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
+@import bs.Layout.Implicits.{horizontal4 => implicitLayout}
 @import helper._
 
 

@@ -58,7 +58,7 @@ class SpecMembersSpec extends Specification {
       val seen = specs.map(s => members(s.text))
       (specs.size must beGreaterThan(400)) and
         (seen.count(_.nonEmpty) must beGreaterThan(200)) and
-        (seen.flatten.count(_._3) must beGreaterThan(300))
+        (seen.flatten[(Int, String, Boolean)].count(_._3) must beGreaterThan(300))
     }
 
     "flag a public member, whatever its spacing, and pass restricted ones and other templates" in {

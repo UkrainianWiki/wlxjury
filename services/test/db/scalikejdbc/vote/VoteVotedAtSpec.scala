@@ -122,19 +122,19 @@ class VoteVotedAtSpec extends ScopedDbSpec with ThrownExpectations {
     "be timed if rated, keeping a time it is given, and untimed if unrated" in {
       val f = fixture()
       val Seq(p1, p2, p3, p4, p5, _*) = f.files
-      val given = ZonedDateTime.of(2026, 3, 4, 5, 6, 7, 891000000, ZoneId.systemDefault())
+      val `given` = ZonedDateTime.of(2026, 3, 4, 5, 6, 7, 891000000, ZoneId.systemDefault())
       val start = dbNow
       TestData.insertVotes(Seq(
         Vote(p1, f.juror.getId, f.round.getId, 0),
-        Vote(p2, f.juror.getId, f.round.getId, 0, votedAt = Some(given)),
+        Vote(p2, f.juror.getId, f.round.getId, 0, votedAt = Some(`given`)),
         Vote(p3, f.juror.getId, f.round.getId, 2),
-        Vote(p4, f.juror.getId, f.round.getId, 2, votedAt = Some(given))
+        Vote(p4, f.juror.getId, f.round.getId, 2, votedAt = Some(`given`))
       ))
       TestData.insertVote(p5, 4, f.juror.getId, f.round.getId)
       (votedAt(p1, f) must beNone) and
         (votedAt(p2, f) must beNone) and
         (votedAt(p3, f) must beSome((t: Instant) => !t.isBefore(start.minusSeconds(1)))) and
-        (votedAt(p4, f) === Some(given.toInstant)) and
+        (votedAt(p4, f) === Some(`given`.toInstant)) and
         (votedAt(p5, f) must beSome((t: Instant) => !t.isBefore(start.minusSeconds(1))))
     }
 
@@ -166,9 +166,9 @@ class VoteVotedAtSpec extends ScopedDbSpec with ThrownExpectations {
         sql"UPDATE vote SET voted_at = '2026-11-12 19:05:00.123' WHERE page_id = $p1".update()
       }
       // given to batchInsert in a +05:00 session, read in -03:00
-      val given = instant.plusSeconds(3600).atZone(ZoneId.of("Asia/Tokyo"))
+      val `given` = instant.plusSeconds(3600).atZone(ZoneId.of("Asia/Tokyo"))
       inZone("+05:00") { implicit s =>
-        TestData.insertVotes(Seq(Vote(p3, f.juror.getId, f.round.getId, 2, votedAt = Some(given))))
+        TestData.insertVotes(Seq(Vote(p3, f.juror.getId, f.round.getId, 2, votedAt = Some(`given`))))
       }
       def read(zone: String) = inZone(zone) { implicit s =>
         // the finders' select (VoteJdbc.singleSelectQuery)
@@ -180,7 +180,7 @@ class VoteVotedAtSpec extends ScopedDbSpec with ThrownExpectations {
         val epoch = sql"SELECT UNIX_TIMESTAMP(voted_at) FROM vote WHERE page_id = $p3".map(_.bigDecimal(1)).single().get
         (finder, list(p1), list(p3), Instant.ofEpochMilli(epoch.movePointRight(3).longValueExact()))
       }
-      val expected = (Some(instant), Some(instant), Some(given.toInstant), given.toInstant)
+      val expected = (Some(instant), Some(instant), Some(`given`.toInstant), `given`.toInstant)
       (read("+05:00") === expected) and (read("-03:00") === expected) and (read("+00:00") === expected)
     }
   }

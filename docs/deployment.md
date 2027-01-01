@@ -35,17 +35,18 @@ app. After a run that changed the unit, restart it at a quiet time, as the last 
 ssh -t wlm.org.ua 'sudo systemctl restart wlxjury'
 ```
 
-**Java 17 is required.** Releases are compiled for Java 17 (`-release:17` in `build.sbt`); on Java
-11 the app fails at start with `UnsupportedClassVersionError`. The launcher (`bin/wlxjury`) runs
-`$JAVA_HOME/bin/java` if `JAVA_HOME` is set, else the `java` on `PATH`, so keep 17 the default and
+**Java 21 is required** since the Scala 3 releases. They are compiled for Java 21 (`-release:21` in
+`build.sbt`); on Java 17 the app fails at start with `UnsupportedClassVersionError`. The launcher (`bin/wlxjury`) runs
+`$JAVA_HOME/bin/java` if `JAVA_HOME` is set, else the `java` on `PATH`, so keep 21 the default and
 don't point `JAVA_HOME` at another JDK. With several JDKs installed, `update-alternatives` in auto
 mode makes the newest one the `java` on `PATH`, so a package that pulls in a newer JDK silently
-switches the app to it. Set the alternative to 17 explicitly
-(`update-alternatives --set java <the 17 JVM's bin/java>`) and check `java -version` after package
-changes. Running on a newer Java is its own tested change (roadmap, "Java 21 runtime").
+switches the app to it. Set the alternative to 21 explicitly
+(`update-alternatives --set java <the 21 JVM's bin/java>`) and check `java -version` after package
+changes. **Before the first such release** install `openjdk-21-jre-headless`, switch the alternative and
+check that the release in place starts and serves on 21; deploy the Scala 3 release after that.
 
 **A UTF-8 locale is required.** The image cache stores Commons file names URL-decoded, so Cyrillic
-and other non-ASCII names become file names. Under the POSIX locale JDK 17's `sun.jnu.encoding` is
+and other non-ASCII names become file names. Under the POSIX locale the JDK's `sun.jnu.encoding` is
 ASCII and those paths throw `InvalidPathException: Malformed input`; `-Dfile.encoding=UTF-8`
 doesn't cover file names. Run the service with `LANG=C.UTF-8` (in a container image too).
 
@@ -809,7 +810,7 @@ organizer and admin pages (`organizer.spec.js`); the large view's side sections
 deployment for others. It has no TLS, no proxy, no mail server, no backups and no maintenance mode.
 From a checkout:
 
-1. Install JDK 17, sbt and Docker (with Compose v2).
+1. Install JDK 21, sbt and Docker (with Compose v2).
 2. Publish scalawiki locally at the commit in `project/scalawiki.sha` ([DEV.md](../DEV.md)).
 3. `sbt Docker/publishLocal`: builds the image `wlxjury:local` (and `wlxjury:<version>`).
 4. `scripts/docker/generate-env.sh`: writes random secrets to `.env` (git-ignored; the names are in
@@ -818,7 +819,7 @@ From a checkout:
    account (root) with the setup token. Stop with `docker compose down`; `down -v` also deletes the
    database and the thumbnail cache.
 
-The image is the ZIP's files under `/opt/docker`, on Temurin's Java 17 JRE (pinned by digest), run
+The image is the ZIP's files under `/opt/docker`, on Temurin's Java 21 JRE (pinned by digest), run
 as `wlxjury` (uid and gid 10001). Its jars are in three layers (third-party, scalawiki, wlxjury's own
 with `bin/` and `conf/`), so a code change rebuilds only the top one (`dockerGroupLayers` in
 `build.sbt`).
@@ -871,7 +872,7 @@ MSYS_NO_PATHCONV=1 docker run --rm -e CI --network none --mount type=bind,source
 ```
 
 The restore image is self-contained: Ubuntu 22.04's MariaDB 10.6 (`--build-arg UBUNTU=24.04` for
-10.11), OpenJDK 17, Python 3 (3.8 is the oldest supported), `curl`, `unzip` and `monit`.
+10.11), OpenJDK 21, Python 3 (3.8 is the oldest supported), `curl`, `unzip` and `monit`.
 `test_release_script` runs `wlxjury-release.sh` unmodified against a real MariaDB, with stand-ins
 only for systemd and Apache; its test names list what it covers (deploy and reopen, skipped backups,
 the last-line rule, restore confirmation, deploying a restored release again, refusals, background

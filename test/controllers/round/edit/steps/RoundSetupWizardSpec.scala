@@ -297,10 +297,10 @@ class RoundSetupWizardSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val w = setUp()
         val contest = w.contest
         val held = inReview(w)
-        val given = distributed(w)
+        val `given` = distributed(w)
         withDates(contest)
         (checked(page(app, w.admin, contest, formPath(contest, Some(held)))) === Seq("none")) and
-          (page(app, w.admin, contest, formPath(contest, Some(given)))
+          (page(app, w.admin, contest, formPath(contest, Some(`given`)))
             .select("#round-rules-files form#round-form input[type=radio][name=uploadRule][checked]").asScala.map(
               _.attr("value")).toSeq ===
             Seq("none"))
@@ -470,7 +470,7 @@ class RoundSetupWizardSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val plain = post(app, Some(w.admin), contest.getId, form.attr("action"),
           posted(form).filterNot(_._1.startsWith("jurors[")))
         (status(result) === BAD_REQUEST) and (doc.selectFirst("#directions").`val`() === "Typed directions") and
-          (doc.select("#flash-error").text must not(beEmpty)) and
+          (doc.select("#flash-error").text must not(beEmpty[String])) and
           (status(plain) === SEE_OTHER) and (redirectLocation(plain) must beSome(startWith(jurorsPath(held)))) and
           (stored(held) === ((None, None, None))) and (roundDao.findById(held.getId).get.inReview must beTrue)
       }

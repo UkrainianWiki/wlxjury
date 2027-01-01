@@ -1,6 +1,6 @@
 package gatling.simulations
 
-import gatling.setup.{GatlingConfig, GatlingTestFixture, PoolWatcher}
+import gatling.setup.{GatlingConfig, GatlingTestFixture, PoolWatcher, StringParams}
 import io.gatling.core.Predef._
 import io.gatling.http.Predef._
 
@@ -17,7 +17,7 @@ import scala.util.Random
   * fixture's 20 users over 10 s, then 2 a second), one visit each, with no pauses.
   * `-Dgatling.timing=true` also logs the app's per-request breakdown and the DB pool and GC.
   */
-class JurorClickSimulation extends Simulation {
+class JurorClickSimulation extends Simulation with StringParams {
 
   private val c = GatlingConfig.Clicks
 
@@ -57,7 +57,7 @@ class JurorClickSimulation extends Simulation {
           .exec(http("vote").post("/large/round/#{roundId}/pageid/#{pageId}/select/#{rate}?sort=file")
             .formParam("rates", "#{rates}")
             .header("X-Timing-Label", "vote")
-            .check(status.is(303), header("Location").saveAs("next")))
+            .check(status.is(303), header(named("Location")).saveAs("next")))
           .exec(get("large view after vote", "#{next}").check(status.is(200)))
           .exec { session =>
             val next = session("next").as[String]
@@ -67,7 +67,7 @@ class JurorClickSimulation extends Simulation {
       .exec(think)
       .exec(
         get("back to gallery (pageid)", "/gallery/round/#{roundId}/user/#{userId}/region/all/pageid/#{pageId}?sort=file")
-          .check(status.is(303), header("Location").transform(_.takeWhile(_ != '#')).saveAs("back")))
+          .check(status.is(303), header(named("Location")).transform(_.takeWhile(_ != '#')).saveAs("back")))
       .exec(get("gallery page at file", "#{back}").check(status.is(200)))
       .exec(think)
 

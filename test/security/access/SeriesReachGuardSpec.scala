@@ -220,8 +220,8 @@ class SeriesReachGuardSpec extends Specification {
       // calls only: a definition (`def withSeries(`, ContestsFilter's own) is none
       val callers = counts("""(?<![\w.])(?<!def )withSeries\(|Secured\.withSeries\(""".r).keySet
       (callers === Set("app/controllers/Secured.scala", "app/controllers/LoginResults.scala")) and
-        (callers must not(contain("app/services/ApiTokenService.scala"))) and
-        (callers must not(contain("app/controllers/UserController.scala")))
+        (callers must not(contain(beEqualTo("app/services/ApiTokenService.scala")))) and
+        (callers must not(contain(beEqualTo("app/controllers/UserController.scala"))))
     }
 
     "be read only by Secured and JurorContests (User defines it), each of them still read by the scan" in {

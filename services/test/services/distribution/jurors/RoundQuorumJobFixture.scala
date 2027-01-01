@@ -52,7 +52,7 @@ trait RoundQuorumJobFixture extends TestDb { this: Specification =>
     }
   }
 
-  protected def inline(h: RoundRebalanceHandler): (RoundRebalanceService, JobScheduler) = {
+  protected def `inline`(h: RoundRebalanceHandler): (RoundRebalanceService, JobScheduler) = {
     val s = TestRoundServices.inlineScheduler(h)
     (new RoundRebalanceService(s), s)
   }

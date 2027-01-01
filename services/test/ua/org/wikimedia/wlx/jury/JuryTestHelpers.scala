@@ -1,11 +1,11 @@
 package ua.org.wikimedia.wlx.jury
 
+import org.mockito.{ArgumentMatchersSugar, IdiomaticStubbing}
 import org.scalawiki.MwBot
-import org.specs2.mock.Mockito
 
 import scala.io.{Codec, Source}
 
-trait JuryTestHelpers extends Mockito {
+trait JuryTestHelpers extends IdiomaticStubbing with ArgumentMatchersSugar {
 
   def mockBot(): MwBot = {
     val bot = mock[MwBot]

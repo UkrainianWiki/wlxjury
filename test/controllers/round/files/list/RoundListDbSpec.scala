@@ -353,7 +353,7 @@ class RoundListDbSpec extends ScopedDbSpec {
         forall(Seq(GalleryView.Gallery, GalleryView.ByRate)) { view =>
           val list = RoundList(round, juror.getId, region, view = view)
           val pages = (1 to 4).map(p => list.files(Pager(p, expected.size, 2)))
-          (pages.flatten.map(_.pageId) must_== expected) and
+          (pages.flatten[ImageWithRating].map(_.pageId) must_== expected) and
             (list.count() must_== expected.size) and
             (list.jurorCounts().map(_.total(list.filter, list.region)) must_== Some(expected.size)) and
             (list.rankCounts().map(_._2).sum must_== expected.size) and
@@ -432,7 +432,7 @@ class RoundListDbSpec extends ScopedDbSpec {
         val list = RoundList(round, 0, view = view)
         val counts = list.rankCounts()
         val pages = (1 to 4).map(p => list.files(Pager(p, 6, 2)))
-        (pages.flatten.map(_.pageId) must_== ordered) and
+        (pages.flatten[ImageWithRating].map(_.pageId) must_== ordered) and
           (pages.flatMap(list.ranks(_, counts)) must_== Seq("1", "2", "3-4", "3-4", "5", "6")) and
           (pages(3) must beEmpty) and (counts.map(_._2).sum must_== 6)
       }

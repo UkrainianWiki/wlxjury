@@ -36,7 +36,7 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach with SerialGroup with C
 
   private val roundService: RoundService = TestRoundServices.roundService()
 
-  private def inline(): RoundRebalanceService =
+  private def `inline`(): RoundRebalanceService =
     new RoundRebalanceService(TestRoundServices.inlineScheduler(new RoundRebalanceHandler(Configuration())))
 
   /** A contest of `n` files, `jurors` jurors in a round given out (open) with `perFile` jurors per file, one more
@@ -86,7 +86,7 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach with SerialGroup with C
 
     "write one line by the admin with the juror's id, and its job's end, done at once (inline)" in {
       val (_, round, js, y, admin, _) = setUp()
-      val service = inline()
+      val service = `inline`()
       val job = queued(service.add(round, y.getId, admin, signature(service, round)))
       val logged = entries(round)
       (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and
@@ -123,7 +123,7 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach with SerialGroup with C
 
     "write the variant \"Resume and give a fair share\" as such" in {
       val (_, round, js, _, admin, _) = setUp()
-      val service = inline()
+      val service = `inline`()
       RoundRebalanceService.setJurorActive(round.getId, js.head.getId, active = false) must beTrue
       queued(service.add(fresh(round), js.head.getId, admin, signature(service, fresh(round)), restart = true))
       val logged = entries(round)
@@ -136,7 +136,7 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach with SerialGroup with C
       val (contest, _, js, y, admin, _) = setUp()
       val r = roundService.submit(Round(None, 0, Some("Q"), contest.getId, distribution = 0, active = true),
         js.map(_.getId), None, review = true).round
-      val service = inline()
+      val service = `inline`()
       val outcome = service.add(fresh(r), y.getId, admin, signature(service, fresh(r)))
       val logged = entries(r)
       (outcome === RoundRebalanceService.AddedToReview) and
@@ -146,7 +146,7 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach with SerialGroup with C
 
     "write nothing when refused: an active juror of the round, the jury changed since the page" in {
       val (_, round, js, y, admin, _) = setUp()
-      val service = inline()
+      val service = `inline`()
       val already = service.add(round, js.head.getId, admin, signature(service, round))
       val changed = service.add(round, y.getId, admin, "stale")
       (already must beAnInstanceOf[RoundRebalanceService.Refused]) and
@@ -258,7 +258,7 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach with SerialGroup with C
 
     "write one line by the admin with the juror and the receivers, and its job's end" in {
       val (_, round, js, y, admin, _) = setUp(n = 6, perFile = 1)
-      val service = inline()
+      val service = `inline`()
       queued(service.reassign(round, js.head.getId, admin, signature(service, round), Seq(js(1).getId)))
       val logged = entries(round)
       (logged.map(e => (path(e), e.actorId)) === Seq(RoundChanges.Path.JurorReassign -> admin.getId,
@@ -272,7 +272,7 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach with SerialGroup with C
 
     "say \"to all\" where every juror has every file" in {
       val (_, round, js, _, admin, _) = setUp(n = 4, perFile = 0)
-      val service = inline()
+      val service = `inline`()
       queued(service.reassign(round, js.head.getId, admin, signature(service, round), Nil))
       val logged = entries(round)
       (logged.map(path) === Seq(RoundChanges.Path.JurorReassign, RoundChanges.Path.JurorReassignEnd)) and
@@ -281,7 +281,7 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach with SerialGroup with C
 
     "write nothing when refused (the jury changed since the page)" in {
       val (_, round, js, _, admin, _) = setUp(n = 6, perFile = 1)
-      val service = inline()
+      val service = `inline`()
       (service.reassign(round, js.head.getId, admin, "stale",
         Seq(js(1).getId)) === RoundRebalanceService.JuryChanged) and
         (entries(round) must beEmpty)

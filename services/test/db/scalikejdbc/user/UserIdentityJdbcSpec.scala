@@ -15,7 +15,7 @@ class UserIdentityJdbcSpec extends ScopedRollbackDbSpec {
     TestData.createAccountIn(User("name", Unique.email(name), password = Some("hash"))).getId
 
   "UserIdentityJdbc" should {
-    "create and find an identity" in new AutoRollbackDb {
+    "create and find an identity" in AutoRollbackDb { implicit session =>
       val g1 = s"g-1${Unique.tag()}"
       val userId = insertUser("alice")
       UserIdentityJdbc.create(UserIdentity("google", g1, userId, Some("alice@gmail.com")))
@@ -25,7 +25,7 @@ class UserIdentityJdbcSpec extends ScopedRollbackDbSpec {
       UserIdentityJdbc.findByUser(userId).map(_.subject) === Seq(g1)
     }
 
-    "refuse an identity linked already, even to the same user" in new AutoRollbackDb {
+    "refuse an identity linked already, even to the same user" in AutoRollbackDb { implicit session =>
       val wiki = s"42${Unique.tag()}"
       val alice = insertUser("alice")
       val bob = insertUser("bob")
@@ -35,7 +35,7 @@ class UserIdentityJdbcSpec extends ScopedRollbackDbSpec {
       UserIdentityJdbc.find("wikimedia", wiki).map(_.userId) === Some(alice)
     }
 
-    "keep several identities of a user, of any provider" in new AutoRollbackDb {
+    "keep several identities of a user, of any provider" in AutoRollbackDb { implicit session =>
       val g1 = s"g-1${Unique.tag()}"
       val g2 = s"g-2${Unique.tag()}"
       val wiki = s"42${Unique.tag()}"
@@ -48,7 +48,7 @@ class UserIdentityJdbcSpec extends ScopedRollbackDbSpec {
         Seq("google" -> g1, "google" -> g2, "wikimedia" -> wiki)
     }
 
-    "update the email and username on touch" in new AutoRollbackDb {
+    "update the email and username on touch" in AutoRollbackDb { implicit session =>
       val wiki = s"42${Unique.tag()}"
       val userId = insertUser("alice")
       UserIdentityJdbc.create(UserIdentity("wikimedia", wiki, userId, username = Some("Old name")))
@@ -59,7 +59,7 @@ class UserIdentityJdbcSpec extends ScopedRollbackDbSpec {
         (Some("a@b.org"), Some("New name")))
     }
 
-    "delete only the user's own identity" in new AutoRollbackDb {
+    "delete only the user's own identity" in AutoRollbackDb { implicit session =>
       val g1 = s"g-1${Unique.tag()}"
       val alice = insertUser("alice")
       val bob = insertUser("bob")
@@ -72,7 +72,7 @@ class UserIdentityJdbcSpec extends ScopedRollbackDbSpec {
       UserIdentityJdbc.find("google", g1) must beNone
     }
 
-    "link an unlinked identity again for its own account only (relinkOwn)" in new AutoRollbackDb {
+    "link an unlinked identity again for its own account only (relinkOwn)" in AutoRollbackDb { implicit session =>
       val g1 = s"g-1${Unique.tag()}"
       val alice = insertUser("alice")
       val bob = insertUser("bob")
@@ -90,7 +90,7 @@ class UserIdentityJdbcSpec extends ScopedRollbackDbSpec {
       UserIdentityJdbc.findAny("google", g1) === Some(UserIdentity("google", g1, alice, Some("new@gmail.com")) -> false)
     }
 
-    "go with its user" in new AutoRollbackDb {
+    "go with its user" in AutoRollbackDb { implicit session =>
       val g1 = s"g-1${Unique.tag()}"
       val userId = insertUser("alice")
       UserIdentityJdbc.create(UserIdentity("google", g1, userId))

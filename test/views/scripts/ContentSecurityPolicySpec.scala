@@ -79,9 +79,9 @@ class ContentSecurityPolicySpec extends Specification {
     "allow scripts from this host, and inline ones only by their hash" in {
       val scriptSrc = directive("script-src")
       scriptSrc must contain("'self'")
-      scriptSrc must not(contain("'unsafe-inline'"))
-      scriptSrc must not(contain("'unsafe-eval'"))
-      scriptSrc must not(contain("'unsafe-hashes'"))
+      scriptSrc must not(contain(beEqualTo("'unsafe-inline'")))
+      scriptSrc must not(contain(beEqualTo("'unsafe-eval'")))
+      scriptSrc must not(contain(beEqualTo("'unsafe-hashes'")))
       scriptSrc.filterNot(_ == "'self'") must contain(startWith("'sha256-")).forall
       csp must not(contain("unsafe-eval"))
     }
@@ -107,7 +107,7 @@ class ContentSecurityPolicySpec extends Specification {
     "allow images from data: URIs (Bootstrap's and Tom Select's inline SVGs)" in {
       directive("img-src") must contain("data:")
       directive("img-src") must contain("'self'")
-      directive("img-src") must not(contain("blob:"))
+      directive("img-src") must not(contain(beEqualTo("blob:")))
     }
 
     "allow requests to this host and the Commons API only (category-suggest.js)" in {
@@ -159,7 +159,7 @@ class ContentSecurityPolicySpec extends Specification {
 
     "name no report-to or report-uri: reports go nowhere but the browser's own event" in {
       val names = reportOnly(Configuration(ProductionFilters.release)).toSeq.flatMap(_._2.keys)
-      (names must not(contain("report-to"))) and (names must not(contain("report-uri")))
+      (names must not(contain(beEqualTo("report-to")))) and (names must not(contain(beEqualTo("report-uri"))))
     }
   }
 }

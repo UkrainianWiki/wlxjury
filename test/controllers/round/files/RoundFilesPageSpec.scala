@@ -88,7 +88,7 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
               s"${who.name}: $what answers $ans"
           }
         }
-        (seen.flatten must beEmpty) and
+        (seen.flatten[String] must beEmpty) and
           (RoundReviewController.Tabs === Seq("in", "deleted", "dq")) and
           // not by seeing nothing: the page as the review page was, its tiles and its tabs
           (contentAsString(get(app, a.organizer, files(r))) must contain("id=\"round-review-tab-deleted\""))
@@ -516,7 +516,7 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val a = viewers(c)
         // a round given out of each kind (the round form shows the source of a round given out)
-        def given(mode: Option[String], lines: Int = 0) = {
+        def `given`(mode: Option[String], lines: Int = 0) = {
           val r = roundIn(c, Phase.Open)
           mode.foreach(m => sourceVersion(c, r, m, lines))
           r
@@ -524,13 +524,13 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val commons = RoundSourceSnapshot.CommonsCategory
         // kind -> (round, has lines)
         val kinds = Seq(
-          "list" -> (given(Some("list"), 2), true),
-          "commons category" -> (given(Some(commons), 2), true),
-          "commons category not read" -> (given(Some(commons)), false),
-          "all" -> (given(Some("all")), false),
-          "category" -> (given(Some("category")), false),
-          "previous" -> (given(Some("previous")), false),
-          "not recorded (its settings')" -> (given(None), false))
+          "list" -> (`given`(Some("list"), 2), true),
+          "commons category" -> (`given`(Some(commons), 2), true),
+          "commons category not read" -> (`given`(Some(commons)), false),
+          "all" -> (`given`(Some("all")), false),
+          "category" -> (`given`(Some("category")), false),
+          "previous" -> (`given`(Some("previous")), false),
+          "not recorded (its settings')" -> (`given`(None), false))
         // the Rounds page's filter, plain: one that lists the rounds
         val plain = Seq("type" -> "binary", "order" -> "newest")
         val q = query(plain)
@@ -608,7 +608,7 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
             )("on Round info")
           ).flatten.map(p => s"${phase.id}: $p")
         }
-        seen.flatten must beEmpty
+        seen.flatten[String] must beEmpty
       }
     }
 

@@ -53,7 +53,7 @@ object RoundTopUp {
       // of #261). With N > 0 a window gives up to `chunkRows` rows to files missing a few each: few windows
       val load = mutable.Map.from(
         if (perFile > 0) RoundRebalanceHandler.unratedCounts(roundId, ids) else Map.empty[Long, Long])
-      val given = listed.flatMap { case (page, count) =>
+      val `given` = listed.flatMap { case (page, count) =>
         images.get(page).filterNot(_._3).map { case (monumentId, author, _) =>
           val byJurors = RoundQuorum.authorOf(members)(author)
           val free = jurors.filterNot(j => holders.getOrElse(page, Set.empty[Long]).contains(j.getId))
@@ -67,9 +67,9 @@ object RoundTopUp {
           (rows, short)
         }
       }
-      val rows = given.flatMap(_._1)
+      val rows = `given`.flatMap(_._1)
       DistributeImages.insertRows(rows, RoundImageJdbc.Origin.Manual)
-      Window(pages, listed.toMap, rows, given.flatMap(_._2))
+      Window(pages, listed.toMap, rows, `given`.flatMap(_._2))
     }
   }
 

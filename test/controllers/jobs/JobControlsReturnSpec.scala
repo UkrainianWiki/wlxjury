@@ -101,7 +101,7 @@ class JobControlsReturnSpec extends ScopedAppDbSpec {
         val (back, backStatus) = cancelled(app, w, fill, returnTos(doc, fill).last)
         (status(refused) === BAD_REQUEST) and
           (returnTos(doc, fill).distinct.map(_.takeWhile(_ != '&')) === Seq(formUrl)) and
-          (returnTos(doc, fill) must not(contain("/admin/rounds/save"))) and
+          (returnTos(doc, fill) must not(contain(beEqualTo("/admin/rounds/save")))) and
           // on the GET, the page as opened
           (returnTos(opened, fill).distinct === Seq(formUrl)) and
           // the job's end opens the form's GET URL, not a reload of the POST; a GET page reloads as it is

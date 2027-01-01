@@ -10,7 +10,7 @@
 @* The previous rounds, their vote filters and the cut (R1: the Previous round(s) source's own fields):
    under that choice of a new round's File source (editRound.scala.html), in Filters on a round whose
    source isn't chosen on the form (imageFiltering.scala.html). *@
-@implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
+@import bs.Layout.Implicits.{horizontal4 => implicitLayout}
 @prevIds = @{ editRoundForm("previousRound").indexes.flatMap(i => editRoundForm(s"previousRound[$i]").value) }
 @binarySources = @{ rounds.filter(_.isBinary) }
 @binarySelected = @{ binarySources.exists(r => prevIds.contains(r.getId.toString)) }

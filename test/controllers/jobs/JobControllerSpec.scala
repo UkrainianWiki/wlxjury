@@ -72,7 +72,7 @@ class JobControllerSpec extends ScopedAppDbSpec {
           app.injector.instanceOf[MessagesApi].preferred(Seq.empty), FakeRequest().withCSRFToken))
         val line = logged.find(_.getFormattedMessage.startsWith("job_crashed ")).get
 
-        (failed.status === JobStatus.Failed) and (reference must not(beEmpty)) and
+        (failed.status === JobStatus.Failed) and (reference must not(beEmpty[String])) and
           (failed.error must beSome(not(contain("example")))) and
           (status(result) === OK) and
           ((json \ "status").as[String] === "failed") and

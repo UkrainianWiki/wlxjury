@@ -67,7 +67,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
         val pagesBefore = perPage(r)
         val originsBefore = origins(r)
         val xUnrated = unrated(r, Seq(x.getId)).getOrElse(x.getId, 0L)
-        implicit val (service, _) = inline(new Hooks(chunkRows = 3))
+        implicit val (service, _) = `inline`(new Hooks(chunkRows = 3))
         val preview = service.reassignPreview(round, x.getId)
         val job = queued(service.reassign(round, x.getId, admin, signature(round), others))
         val done = JobJdbc.findById(job.id).get
@@ -75,7 +75,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
         val after = unrated(r, others)
         val levels = others.map(after.getOrElse(_, 0L))
         (done.status === JobStatus.Done) and (preview.refusal must beNone) and
-          (preview.given === st.given.map { case (k, v) => k.toLong -> v }) and (preview.waiting === st.waiting) and
+          (preview.`given` === st.`given`.map { case (k, v) => k.toLong -> v }) and (preview.waiting === st.waiting) and
           (st.moved + st.waiting === xUnrated) and (st.waiting === 0L) and
           (rows(r, x.getId).map(_._1) === xRated.map(_._1).sorted) and
           (xRated.forall { case (p, rate) => VoteJdbc.findBy(p, x.getId, r).exists(_.rate == rate) } must beTrue) and
@@ -96,7 +96,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
         val Seq(p1, p2) = rows(r, x.getId).take(2).map(_._1)
         TestData.rateVote(p1, x.getId, r, -1)
         TestData.rateVote(p2, x.getId, r, 4)
-        implicit val (service, _) = inline(new Hooks(chunkRows = 10))
+        implicit val (service, _) = `inline`(new Hooks(chunkRows = 10))
         queued(service.reassign(Round.findById(r).get, x.getId, admin, signature(round), Seq(js(1).getId)))
         (rows(r, x.getId) === Seq(p1 -> -1, p2 -> 4)) and (RoundImageInvariants.violations(r) must beEmpty)
       }
@@ -107,7 +107,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
         val p = rows(r, x.getId).head._1
         val vote = VoteJdbc.findBy(p, x.getId, r).get
         CriteriaRate.updateRate(vote.getId, 1L, 7) must beTrue
-        implicit val (service, _) = inline(new Hooks(chunkRows = 10))
+        implicit val (service, _) = `inline`(new Hooks(chunkRows = 10))
         queued(service.reassign(round, x.getId, admin, signature(round), Seq(js(1).getId)))
         (rows(r, x.getId).map(_._1) === Seq(p)) and
           (sql"SELECT rate FROM criteria_rate WHERE vote_id = ${vote.getId} AND criterion_id = 1".map(
@@ -124,7 +124,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       TestData.setRoundUserActive(r, b.getId, active = false)
       TestData.setRoundUserActive(r, c.getId, active = false)
       val before = rows(r, c.getId)
-      implicit val (service, _) = inline(new Hooks(chunkRows = 100))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 100))
       val preview = service.reassignPreview(Round.findById(r).get, x.getId, Some(Seq(a.getId, b.getId)))
       // a active and b stopped ticked; c stopped, unticked
       queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
@@ -138,7 +138,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       val (round, js, admin, _) = setUp(16, 2, jurors = 4)
       val r = round.getId
       val Seq(x, a, b, c) = js
-      implicit val (service, _) = inline(new Hooks(chunkRows = 100))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 100))
       val few = refusedKey(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId)))
       // files of x and a that b holds aside: every ticked receiver (a, b) has them
       val held = sharedWith(r, x, a).take(2)
@@ -166,7 +166,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       val r = round.getId
       val Seq(x, a, b, _) = js
       sharedWith(r, x, a).take(1).foreach(p => asideFor(r, p, b))
-      implicit val (service, _) = inline(new Hooks(chunkRows = 100))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 100))
       queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       val waiting = RoundReassign.waitingCount(Round.findById(r).get)
       roundService.distributeNewFiles(r)
@@ -189,7 +189,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
         val (ofA, ofB) = (xs.take(2), xs.slice(2, 3))
         authoredBy(a, "Juror A", ofA)
         authoredBy(b, "Juror B", ofB)
-        implicit val (service, _) = inline(new Hooks(chunkRows = 100))
+        implicit val (service, _) = `inline`(new Hooks(chunkRows = 100))
         val to = (if (both) Seq(a, b) else Seq(a)).map(_.getId)
         val preview = service.reassignPreview(round, x.getId, Some(to))
         val job = queued(service.reassign(round, x.getId, admin, signature(round), to))
@@ -223,7 +223,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
         ImageJdbc.moveVotesAsideInRound(r, Seq(p2))
         sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r AND page_id = $p2".update()
       }
-      implicit val (service, _) = inline(new Hooks(chunkRows = 100))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 100))
       val preview = service.reassignPreview(round, x.getId)
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       val st = stateOf(job.id)
@@ -253,7 +253,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       val h = new Hooks(chunkRows = 100)
       h.afterStep =
         Some(RoundRebalanceHandler.Phase.Move -> (() => DB.localTx { implicit s => DeletedFiles.restore(Seq(p)) }))
-      implicit val (service, _) = inline(h)
+      implicit val (service, _) = `inline`(h)
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       val st = stateOf(job.id)
       (JobJdbc.findById(job.id).get.status === JobStatus.Done) and (st.repassed must beTrue) and
@@ -271,11 +271,11 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       val Seq(x, a, b) = js
       TestData.rateVote(file(1), x.getId, r, 1)
       val aBefore = rows(r, a.getId)
-      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 2))
       val preview = service.reassignPreview(round, x.getId)
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Nil))
       val st = stateOf(job.id)
-      (preview.refusal must beNone) and (preview.given must beEmpty) and
+      (preview.refusal must beNone) and (preview.`given` must beEmpty) and
         (st.removed === 5L) and (st.moved === 0L) and (rows(r, x.getId) === Seq(file(1) -> 1)) and
         (rows(r, a.getId) === aBefore) and (roundUser(r, x.getId) must beSome(false)) and
         (RoundReassign.waitingCount(Round.findById(r).get) must beNone) and
@@ -300,7 +300,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
         RoundImageJdbc.syncPairs(Seq(r -> file(2)))
       }
       sql"UPDATE round_user SET active = FALSE WHERE round_id = $r AND user_id = ${b.getId}".update()
-      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 2))
       val preview = service.reassignPreview(round, x.getId)
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Nil))
       val st = stateOf(job.id)
@@ -332,7 +332,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       sql"UPDATE users SET wiki_account = ${juror.replace(' ', '_')} WHERE id = ${a.getId}".update()
       sql"UPDATE images SET author = $juror WHERE page_id IN ($kept)".update()
       sql"DELETE FROM vote_aside WHERE round_id = $r AND jury_id = ${a.getId} AND page_id IN ($kept)".update()
-      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 2))
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Nil))
       val st = stateOf(job.id)
       (xAside.size === 3) and (JobJdbc.findById(job.id).get.status === JobStatus.Done) and
@@ -350,7 +350,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       val (round, js, admin, file) = setUp(6, 1, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
-      implicit val (service, _) = inline(new Hooks(chunkRows = 10))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 10))
       val sig = signature(round)
       TestData.setRoundActive(r, active = false)
       val stopped = refusedKey(service.reassign(Round.findById(r).get, x.getId, admin, sig, Seq(a.getId, b.getId)))
@@ -380,7 +380,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       val (round, js, admin, _) = setUp(8, 2, jurors = 4)
       val r = round.getId
       val Seq(x, a, b, c) = js
-      implicit val (service, _) = inline(new Hooks(chunkRows = 10))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 10))
       val sig = signature(round)
       val other = { implicit val k: ContestJury = newContest(); createUsers("jury", 300).head }
       val outside = {
@@ -412,7 +412,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       // a freeze by another job between steps
       val h = new Hooks(chunkRows = 1)
       h.afterStep = Some(RoundRebalanceHandler.Phase.Move -> (() => DB.localTx { s => Round.freeze(Seq(r))(s) }))
-      val (service, _) = inline(h)
+      val (service, _) = `inline`(h)
       val failed = queued(service.reassign(Round.findById(r).get, x.getId, admin, service.preview(round, 0L).signature,
         Seq(a.getId, b.getId)))
       val failedJob = JobJdbc.findById(failed.id).get
@@ -434,7 +434,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
         val Seq(x, a, b) = js
         val h = new Hooks(chunkRows = 3)
         h.failAt = failAt
-        implicit val (service, scheduler) = inline(h)
+        implicit val (service, scheduler) = `inline`(h)
         val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
         val afterFail = flags(r)
         if (failAt.isDefined) {
@@ -462,7 +462,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
         TestData.setRoundUserActive(r, b.getId, active = false)
         val h = new Hooks(chunkRows = 2)
         h.failAt = Some(1)
-        implicit val (service, scheduler) = inline(h)
+        implicit val (service, scheduler) = `inline`(h)
         val job = queued(service.reassign(Round.findById(r).get, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
         scheduler.cancel(job.id)
         (roundUser(r, x.getId) must beSome(true)) and (roundUser(r, b.getId) must beSome(false)) and
@@ -476,7 +476,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
         val xBefore = rows(r, x.getId).size
         val h = new Hooks(chunkRows = 2)
         h.failAt = Some(2)
-        implicit val (service, scheduler) = inline(h)
+        implicit val (service, scheduler) = `inline`(h)
         val job = queued(service.reassign(Round.findById(r).get, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
         scheduler.cancel(job.id)
         (roundUser(r, x.getId) must beSome(false)) and (roundUser(r, b.getId) must beSome(true)) and
@@ -512,7 +512,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       // after the first move committed, the round held by the job: the Rounds page's Stop
       h.afterStep =
         Some(RoundRebalanceHandler.Phase.Move -> (() => outcomes += Round.setActiveOutcome(r, active = false, admin.id)))
-      implicit val (service, _) = inline(h)
+      implicit val (service, _) = `inline`(h)
       val job = queued(service.reassign(Round.findById(r).get, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       val done = JobJdbc.findById(job.id).get
       val st = RoundRebalanceHandler.reassignStateOf(done)
@@ -532,7 +532,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       val Seq(x, a, b) = js
       val h = new Hooks(chunkRows = 2)
       val outcomes = mutable.Buffer.empty[Round.StartStop]
-      implicit val (service, scheduler) = inline(h)
+      implicit val (service, scheduler) = `inline`(h)
       h.afterStep = Some(RoundRebalanceHandler.Phase.Move -> (() => {
         outcomes += Round.setActiveOutcome(r, active = false, admin.id)
         scheduler.cancel(
@@ -603,7 +603,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       val xUnrated = rows(r, x.getId).size.toLong
       // marked deleted, its votes not moved yet (the moment between the two)
       sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = $p".update()
-      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 2))
       val preview = service.reassignPreview(Round.findById(r).get, x.getId)
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       val st = stateOf(job.id)
@@ -625,7 +625,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
           RoundWrites.lock(Seq(r))
           sql"DELETE FROM round_image WHERE round_id = $r AND page_id IN ($held)".update()
         }))
-      implicit val (service, _) = inline(h)
+      implicit val (service, _) = `inline`(h)
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       val failed = JobJdbc.findById(job.id).get
       (failed.status === JobStatus.Failed) and
@@ -642,7 +642,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       val broken = rows(r, b.getId).map(_._1).filterNot(p => rows(r, x.getId).exists(_._1 == p)).head
       sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = $broken".update()
       val before = RoundImageInvariants.violations(r, only = Set(1, 2, 3)).map(_.pageId).distinct
-      implicit val (service, _) = inline(new Hooks(chunkRows = 100))
+      implicit val (service, _) = `inline`(new Hooks(chunkRows = 100))
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId, c.getId)))
       val st = stateOf(job.id)
       (before === Seq(broken)) and (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and
@@ -661,7 +661,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       // job, is still open, so its votes go aside and its row becomes `deleted`
       h.afterStep = Some(RoundRebalanceHandler.Phase.Aside -> (() =>
         DB.localTx { implicit s => DeletedFiles.markDeleted(held) }))
-      implicit val (service, _) = inline(h)
+      implicit val (service, _) = `inline`(h)
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       val done = JobJdbc.findById(job.id).get
       (done.status === JobStatus.Done) and (stateOf(job.id).checks.waitingPages === held) and
@@ -676,7 +676,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
       val Seq(x, a, b) = js
       val h = new Hooks(chunkRows = 2)
       h.failAt = Some(2)
-      implicit val (service, scheduler) = inline(h)
+      implicit val (service, scheduler) = `inline`(h)
       val job = queued(service.reassign(Round.findById(r).get, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       val failed = JobJdbc.findById(job.id).get
       val cancelled = scheduler.cancel(job.id).get
@@ -693,7 +693,7 @@ class RoundReassignJobSpec extends ScopedDbSpec with RoundReassignJobFixture {
           RoundRebalanceHandler.CancelledPartwayKey -> Seq("3", x.getId.toString))) and
         // N > 0: unrated rows aside removed count too
         (h.cancelledNote(
-          failed.copy(state = Json.toJsObject(ReassignState(movedAny = true, given = Map("1" -> 1L),
+          failed.copy(state = Json.toJsObject(ReassignState(movedAny = true, `given` = Map("1" -> 1L),
             asideRemoved = 2))))
           .map(e => e.key -> e.args) must beSome(
           RoundRebalanceHandler.CancelledPartwayKey -> Seq("3", x.getId.toString))) and

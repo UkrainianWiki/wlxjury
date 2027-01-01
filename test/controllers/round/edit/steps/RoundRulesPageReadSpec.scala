@@ -206,7 +206,7 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
         // not by offering nothing: a section open somewhere, read with a reason somewhere
         val opened = for (phase <- Phase.all) yield doc(app, a.admin, rules(f.rounds(phase)))
           .select("section[data-mode=open]").size
-        (seen.flatten must beEmpty) and (opened.sum must beGreaterThan(0))
+        (seen.flatten[String] must beEmpty) and (opened.sum must beGreaterThan(0))
       }
     }
 
@@ -232,7 +232,7 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
               s"${phase.id}: no read source")
           ).flatten
         }
-        seen.flatten must beEmpty
+        seen.flatten[String] must beEmpty
       }
     }
 

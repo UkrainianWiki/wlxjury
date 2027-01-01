@@ -78,7 +78,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   def title(job: Job): JobTitle =
     handler(job.kind).fold[JobTitle](JobTitle.Plain(JobTitle.KindKey, Seq(job.kind)))(_.title(job))
 
-  private def inline: Boolean = settings.mode == Mode.Inline
+  private def `inline`: Boolean = settings.mode == Mode.Inline
 
   // ── background machinery ───────────────────────────────────────────────────
 
@@ -128,7 +128,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   private var timer: ScheduledExecutorService = _
 
   def start(): Unit =
-    if (!inline && timer == null) {
+    if (!`inline` && timer == null) {
       workers = Executors.newFixedThreadPool(settings.workers, threadFactory("job-worker"))
       fetchers = Executors.newFixedThreadPool(settings.fetchWorkers, threadFactory("job-fetcher"))
       timer = Executors.newSingleThreadScheduledExecutor(threadFactory("job-scheduler"))
@@ -167,7 +167,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   private[jobs] def isStarted: Boolean = timer != null
 
   /** Claims what is claimable now instead of at the next poll (a job was just created). */
-  def wake(): Unit = if (!inline && timer != null && !stopping) timer.execute(() => poll())
+  def wake(): Unit = if (!`inline` && timer != null && !stopping) timer.execute(() => poll())
 
   private[jobs] def poll(): Unit =
     if (!stopping && tableReady())
@@ -311,7 +311,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   def enqueue(job: NewJob)(implicit session: DBSession): Either[Job, Job] = {
     require(handlers.contains(job.kind), s"no handler for job kind ${job.kind}")
     try {
-      val id = JobJdbc.insert(job, owner = Option.when(inline)(instanceId))
+      val id = JobJdbc.insert(job, owner = Option.when(`inline`)(instanceId))
       Right(JobJdbc.findById(id).get)
     } catch {
       case e: Throwable if JobJdbc.isDuplicateActive(e) =>
@@ -324,7 +324,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   /** A job was created or queued again and its transaction committed: in the background
     * the scheduler takes it at once; inline it runs to its end now.
     */
-  def started(jobId: Long): Unit = if (inline) runInline(jobId) else wake()
+  def started(jobId: Long): Unit = if (`inline`) runInline(jobId) else wake()
 
   /** The job as it is now, `job` if it is gone: read again in a read of its own after the transaction that queued or
     * changed it committed (and [[started]]: inline, it has run to its end), so that the caller shows its state after.
@@ -388,7 +388,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
                 case None    => Left(JobScheduler.RetryRefused("job.retry.no.handler", j.kind))
                 case Some(h) =>
                   val ctx = new StepContext(s, by)
-                  JobJdbc.requeue(jobId, h.onRetry(j, ctx), Option.when(inline)(instanceId), resetAttempts = explicit)
+                  JobJdbc.requeue(jobId, h.onRetry(j, ctx), Option.when(`inline`)(instanceId), resetAttempts = explicit)
                   Right(ctx)
               }
           }
@@ -590,14 +590,14 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
           (j, ctx)
         }
       }
-    val given =
+    val `given` =
       try record(cleanup = true)
       catch {
         case NonFatal(e) =>
           logger.error(s"Job $jobId: its handler's cleanup failed while giving it up ref=$reference", e)
           record(cleanup = false)
       }
-    given.foreach { case (j, ctx) =>
+    `given`.foreach { case (j, ctx) =>
       logger.error(s"Job $jobId (${j.kind}): failed after ${j.attempts} claims that ended without an outcome " +
         s"(jobs.maxAttempts = ${settings.maxAttempts}) ref=$reference")
       runAfterCommit(ctx)

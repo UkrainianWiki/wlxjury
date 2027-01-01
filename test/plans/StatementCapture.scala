@@ -165,19 +165,30 @@ object StatementCapture {
         } catch { case _: Throwable => true })
 
   /** The first frame of the application's code: `ImageDbNew.SelectionQuery.list`, without the
-    * package, line numbers and `$anonfun$…$N` / `$1` suffixes, so unrelated edits keep it. A
+    * package, line numbers and the lambdas' `$$anonfun$N` / `$1` suffixes, so unrelated edits keep it. A
     * statement the spec itself runs is `test:` and its first frame in this package (`plans.`).
     */
   def callerGroup(): String = {
     val frames = Thread.currentThread.getStackTrace.toSeq
-    val app = frames.find { f =>
+    def app(f: StackTraceElement): Boolean = {
       val c = f.getClassName
       appPackages.exists(c.startsWith) && !notCallers.exists(c.startsWith) && isAppClass(c)
     }
-    app.map(groupOf).getOrElse(
+    // a lambda without a name of its own is its caller's, the next of the application's frames
+    frames.find(f => app(f) && !nameless(f)).orElse(frames.find(app)).map(groupOf).getOrElse(
       frames.find(f => f.getClassName.startsWith("plans.") && !f.getClassName.startsWith("plans.StatementCapture"))
         .map(f => "test:" + groupOf(f)).getOrElse("?"))
   }
+
+  /** The method a lambda's compiled method is named after: `lockShared` of Scala 3's `lockShared$$anonfun$1` and
+    * `lockShared$$anonfun$adapted$1`, and of 2.13's `$anonfun$lockShared$1`; none of Scala 3's `$anonfun$1`, a lambda
+    * it names after nothing.
+    */
+  private def lambdaOwner(methodName: String): Option[String] =
+    methodName.split('$').find(p => p.nonEmpty && p != "anonfun" && p != "adapted" && !p.forall(_.isDigit))
+
+  private def nameless(frame: StackTraceElement): Boolean =
+    frame.getMethodName.contains("$anonfun$") && lambdaOwner(frame.getMethodName).isEmpty
 
   def groupOf(frame: StackTraceElement): String = groupOf(frame.getClassName, frame.getMethodName)
 
@@ -186,11 +197,9 @@ object StatementCapture {
       .replaceAll("\\$\\$anon(fun)?\\$\\d+", "")
       .replaceAll("\\$\\d+", "")
       .split('$').filter(_.nonEmpty).mkString(".")
-    val method = methodName match {
-      case m if m.startsWith("$anonfun$") =>
-        m.stripPrefix("$anonfun$").replaceAll("\\$\\d+$", "").split('$').filter(_.nonEmpty).headOption.getOrElse(m)
-      case m => m.replaceAll("\\$\\d+$", "").replaceAll("\\$default\\$\\d+", "")
-    }
+    val method =
+      if (methodName.contains("$anonfun$")) lambdaOwner(methodName).getOrElse(methodName)
+      else methodName.replaceAll("\\$\\d+$", "").replaceAll("\\$default\\$\\d+", "")
     s"$simple.$method"
   }
 }

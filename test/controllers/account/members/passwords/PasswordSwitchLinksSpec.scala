@@ -671,15 +671,15 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
         forall(for (l <- Seq("en", "uk", "ru", "fr"); key <- keys; password <- Seq(true, false)) yield (l, key, password)) {
           case (l, key, password) =>
             implicit val messages: Messages = api.preferred(Seq(Lang(l)))
-            val given = key match {
+            val `given` = key match {
               case "invitation.body"      => args
               case "invitation.body.tool" => args.take(3)
               case "invitation.link"      => args.take(2)
               case _                      => Nil
             }
-            val text = UserService.LinkWording(password, Seq("google")).text(key, given: _*)
+            val text = UserService.LinkWording(password, Seq("google")).text(key, `given`: _*)
             (text must not(contain("{"))) and (text must not(contain("a5"))) and (text !== key) and
-              (forall(given)(a => text must contain(a))) and
+              (forall(`given`)(a => text must contain(a))) and
               (text must not(contain(messages("oauth.provider.wikimedia")))) and
               (key == "share.link.title" || text.contains("Google") must beTrue)
         }

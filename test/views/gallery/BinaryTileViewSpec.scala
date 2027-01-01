@@ -225,7 +225,7 @@ class BinaryTileViewSpec extends AppSpec {
         (overlay(own, ListOrder.LatestVote, rate = 0) === "wlx-tile-over wlx-over-11") and // 8.25: the juror may vote
         (overlay(readOnly, ListOrder.LatestVote, rate = 0) === "wlx-tile-over") and // no vote, no time
         (overlay(own, ListOrder.LatestVote, comments = 2) === "wlx-tile-over wlx-over-11") and // 11
-        (overlay(tally, asUserId = 0, comments = 2).split(" ").toSeq must not(contain("wlx-over-11")))
+        (overlay(tally, asUserId = 0, comments = 2).split(" ").toSeq must not(contain(beEqualTo("wlx-over-11"))))
     }
   }
 }

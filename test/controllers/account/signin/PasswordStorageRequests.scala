@@ -7,7 +7,7 @@ import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
 import modules.{BlockingExecutionContext, LegacyPasswordRetirement, SignInExecutionContext}
 import org.apache.pekko.stream.Materializer
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import play.api.Application
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
@@ -22,7 +22,7 @@ import scala.concurrent.Future
 /** The sign-in, profile and link requests and the stored hashes the password specs share ([[PasswordStorageSpec]],
   * [[LegacyPasswordRetirementSpec]], [[PasswordHasherBusySpec]], [[PasswordWritePathsSpec]]).
   */
-trait PasswordStorageRequests { this: AppDbSpecBase with Mockito =>
+trait PasswordStorageRequests { this: AppDbSpecBase with IdiomaticMockito with ArgumentMatchersSugar =>
 
   protected val Bcrypt4 = """\$2b\$04\$[./A-Za-z0-9]{53}"""
   protected val Legacy = "[0-9a-f]{40}"

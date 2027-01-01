@@ -52,7 +52,7 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
 
     "list a category's files one API page at a time, the continue map being the cursor" in {
       val bot = mockBot()
-      bot.post(any[Map[String, String]]) returns Future.successful(firstPage) thenReturns Future.successful(lastPage)
+      bot.post(any[Map[String, String]]) returns Future.successful(firstPage) andThen Future.successful(lastPage)
       val commons = source(bot)
       val category = ImportSource("Category:Images from Wiki Loves Earth 2019")
 
@@ -112,7 +112,7 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
 
     "retry a response that isn't JSON (an error page)" in {
       val bot = mockBot()
-      bot.post(any[Map[String, String]]) returns Future.successful("<html>502 Bad Gateway</html>") thenReturns
+      bot.post(any[Map[String, String]]) returns Future.successful("<html>502 Bad Gateway</html>") andThen
         Future.successful(lastPage)
       source(bot).listFiles(ImportSource("Category:X"), Json.obj(), 50) === FilePage(Seq(13L), None)
       postedParams(bot, 2).size === 2
@@ -137,7 +137,7 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
       val bot = mockBot()
       bot.post(any[Map[String, String]]) returns
         Future.successful(
-          """{"error":{"code":"maxlag","info":"Waiting for a database server: 6 seconds lagged."}}""") thenReturns
+          """{"error":{"code":"maxlag","info":"Waiting for a database server: 6 seconds lagged."}}""") andThen
         Future.successful(lastPage)
       source(bot).listFiles(ImportSource("Category:X"), Json.obj(), 50) === FilePage(Seq(13L), None)
       postedParams(bot, 2).size === 2
@@ -177,27 +177,28 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
 
   "files" should {
 
-    def run(bot: MwBot) = bot.run(any[Action], any[Map[String, String]], any[Option[Long]])
+    // `returns` reads the call where it is written, so a stub behind a helper is Mockito's own
+    def run(bot: MwBot)(first: Future[Seq[Page]], next: Future[Seq[Page]]*) =
+      Mockito.when(bot.run(any[Action], any[Map[String, String]], any[Option[Long]])).thenReturn(first, next: _*)
     val file = Seq(Page(13L, Some(6), "File:C.jpg"))
 
     "retry a lagged API" in {
       val bot = mockBot()
-      run(bot) returns Future.failed(
-        MwException("maxlag", "Waiting for a database server: 6 seconds lagged.")) thenReturns
-        Future.successful(file)
+      run(bot)(Future.failed(MwException("maxlag", "Waiting for a database server: 6 seconds lagged.")),
+        Future.successful(file))
       source(bot).files(Seq(13L), info = true, text = false) === file
     }
 
     "retry a response that didn't parse" in {
       val bot = mockBot()
-      run(bot) returns Future.failed(MwException("Unexpected end-of-input", "Unexpected end-of-input")) thenReturns
-        Future.successful(file)
+      run(bot)(Future.failed(MwException("Unexpected end-of-input", "Unexpected end-of-input")),
+        Future.successful(file))
       source(bot).files(Seq(13L), info = true, text = false) === file
     }
 
     "not retry an API error" in {
       val bot = mockBot()
-      run(bot) returns Future.failed(MwException("toomanyvalues", "Too many values supplied for parameter \"pageids\"."))
+      run(bot)(Future.failed(MwException("toomanyvalues", "Too many values supplied for parameter \"pageids\".")))
       source(bot).files(Seq(13L), info = true, text = false) must throwA[MwException]
       Mockito.verify(bot, Mockito.times(1)).run(any[Action], any[Map[String, String]],
         any[Option[Long]])
@@ -207,12 +208,11 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
     "fetch a batch the API refuses as too large 50 at a time, and check the account again" in {
       val bot = mockBot()
       bot.post(any[Map[String, String]]) returns Future.successful(loggedIn)
-      run(bot) returns Future.failed(
-        MwException("toomanyvalues", "Too many values supplied for parameter \"pageids\".")) thenReturns
-        Future.successful(file)
+      run(bot)(Future.failed(MwException("toomanyvalues", "Too many values supplied for parameter \"pageids\".")),
+        Future.successful(file))
       val commons = source(bot, withAccount)
       commons.maxIdsPerRequest === 500
-      commons.files((1L to 500L), info = true, text = false) === Seq.fill(10)(file).flatten
+      commons.files((1L to 500L), info = true, text = false) === Seq.fill(10)(file).flatten[Page]
       Mockito.verify(bot, Mockito.times(11)).run(any[Action], any[Map[String, String]],
         any[Option[Long]])
       commons.maxIdsPerRequest === 500
@@ -394,9 +394,9 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
 
     "ask once for the page and the category, and read which exists" in {
       val bot = mockBot()
-      bot.post(any[Map[String, String]]) returns answer(page, noCategory) thenReturns answer(noPage,
-        category) thenReturns
-        answer(noPage, categoryWithoutPage) thenReturns answer(noPage, noCategory)
+      bot.post(any[Map[String, String]]) returns answer(page, noCategory) andThen answer(noPage,
+        category) andThen
+        answer(noPage, categoryWithoutPage) andThen answer(noPage, noCategory)
       val commons = source(bot)
       commons.probeName(name, 5.seconds) === NameProbe(page = true, category = false)
       commons.probeName(name, 5.seconds) === NameProbe(page = false, category = true, categoryFiles = 37)
@@ -411,7 +411,7 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
     "count the page's files, at most one request's worth, only when both exist" in {
       val bot = mockBot()
       val images = (1 to 500).map(i => s"""{"ns":6,"title":"File:$i.jpg"}""").mkString(",")
-      bot.post(any[Map[String, String]]) returns answer(page, category) thenReturns Future.successful(
+      bot.post(any[Map[String, String]]) returns answer(page, category) andThen Future.successful(
         s"""{"continue":{"imcontinue":"5|X","continue":"||"},"query":{"pages":[{"pageid":5,"ns":0,"title":"$name","images":[$images]}]}}""")
       source(bot).probeName(name, 5.seconds) ===
         NameProbe(page = true, category = true, categoryFiles = 37, pageFiles = Some(500), pageFilesCapped = true)

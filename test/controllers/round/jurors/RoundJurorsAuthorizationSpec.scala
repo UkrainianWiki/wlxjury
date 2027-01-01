@@ -642,7 +642,7 @@ class RoundJurorsAuthorizationSpec extends ScopedAppDbSpec {
           {
             val next = Jsoup.parse(semiPages.head).select("#round-juror-add-next [data-round]").asScala.map(
               _.attr("data-round")).toSeq
-            (next must contain(other.getId.toString)) and (next must not(contain(semi.getId.toString)))
+            (next must contain(other.getId.toString)) and (next must not(contain(beEqualTo(semi.getId.toString))))
           }
       }
     }

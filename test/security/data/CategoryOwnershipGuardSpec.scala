@@ -136,10 +136,10 @@ class CategoryOwnershipGuardSpec extends Specification {
     }
 
     "be flagged when a contest is created with a category (it is not vacuous)" in {
-      val given = planted("ContestJuryJdbc.create(id, name, year, country, images, categoryId, template, campaign)",
+      val `given` = planted("ContestJuryJdbc.create(id, name, year, country, images, categoryId, template, campaign)",
         "ContestJuryJdbc.create(\n  name = n,\n  categoryId = Some(c)\n)")
       val none = planted("ContestJuryJdbc.create(id, name, year, country, images, None, template, campaign)")
-      (withCategory(calls(given, "ContestJuryJdbc\\.create")).map(_._1).toSet === paths(given)) and
+      (withCategory(calls(`given`, "ContestJuryJdbc\\.create")).map(_._1).toSet === paths(`given`)) and
         (calls(none, "ContestJuryJdbc\\.create").map(_._1) === Seq("app/services/T0.scala")) and
         (withCategory(calls(none, "ContestJuryJdbc\\.create")) must beEmpty)
     }

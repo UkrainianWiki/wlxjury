@@ -309,7 +309,7 @@ class AcceptLinkByProviderSpec extends ScopedDbSpec {
           "emailProven=true ")
       lines.last.head ===
         s"account_token_refused reason=used_revoked_or_expired tokenId=$linkId accountId=${user.getId}"
-      val all = lines.flatten.mkString("\n")
+      val all = lines.flatten[String].mkString("\n")
       all must not(contain(token))
       all must not(contain(AccountTokenService.hash(token)))
     }

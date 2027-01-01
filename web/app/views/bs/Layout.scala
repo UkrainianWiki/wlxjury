@@ -4,8 +4,9 @@ package views.html.bs
   * label and the field side by side in grid columns (horizontal). Taken implicitly, as
   * play-bootstrap's field constructor is, so a template sets it once:
   * {{{
-  * @implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
+  * @import bs.Layout.Implicits.{horizontal4 => implicitLayout}
   * }}}
+  * (Scala 3 wants an implicit definition's type, which a template's `@name = @{...}` can't give.)
   * Without one in scope, the companion's `default` (vertical) applies.
   */
 sealed trait Layout {
@@ -42,6 +43,12 @@ object Layout {
   val vertical: Layout = Vertical
 
   def horizontal(labelCol: String, fieldCol: String): Layout = Horizontal(labelCol, fieldCol)
+
+  /** The horizontal layouts the templates import as `implicitLayout`. */
+  object Implicits {
+    implicit val horizontal4: Layout = horizontal("col-md-4", "col-md-8")
+    implicit val horizontal3: Layout = horizontal("col-md-3", "col-md-9")
+  }
 
   /** Vertical, unless a template has its own implicit layout. */
   implicit val default: Layout = Vertical

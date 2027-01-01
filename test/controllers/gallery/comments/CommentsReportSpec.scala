@@ -148,7 +148,7 @@ class CommentsReportSpec extends ScopedAppDbSpec {
             val (left, set) = withRemembered(back)
             (back must endWith("sort=rate")) and (set must beNone) and
               (sorts(left, "a.dropdown-item.active") must contain("approvals-only")) and
-              (sorts(left, "a.dropdown-item.active") must not(contain("rate")))
+              (sorts(left, "a.dropdown-item.active") must not(contain(beEqualTo("rate"))))
           } and {
             // an order chosen in the report stays in it
             val (own, _) = withRemembered(path(f, 0, "?sort=difference"))
@@ -180,7 +180,7 @@ class CommentsReportSpec extends ScopedAppDbSpec {
         one.selectFirst("h2 a").text === s"File:Image${f.p(1)}.jpg"
         one.selectFirst("h2 a").attr("href") must startWith(s"/large/round/${f.round.getId}/user/0/pageid/${f.p(1)}?")
         one.selectFirst("h2 a").attr("href") must contain("module=comments")
-        one.selectFirst("a.wlx-comments-thumb img").attr("src") must not(beEmpty)
+        one.selectFirst("a.wlx-comments-thumb img").attr("src") must not(beEmpty[String])
         // all the jurors' tally: file 1 selected by juror 1
         one.selectFirst(".wlx-comments-result .wlx-approvals .visually-hidden").text must contain("1")
         // after the vote marks the comment chip: the row's own comments, a link to the file's large
@@ -397,7 +397,7 @@ class CommentsReportSpec extends ScopedAppDbSpec {
         val json = get(app, f.juror1, path(f, f.juror2.getId), "X-Requested-With" -> "XMLHttpRequest")
         status(json) === FORBIDDEN
         (Json.parse(contentAsString(json)) \ "error").as[String] === "forbidden"
-        (Json.parse(contentAsString(json)) \ "reference").as[String] must not(beEmpty)
+        (Json.parse(contentAsString(json)) \ "reference").as[String] must not(beEmpty[String])
         // their own list's report: all the contest's comments on their files (JurorCommentsReportSpec)
         forall(Seq(path(f, f.juror1.getId), s"/query?module=comments&round=${f.round.getId}&user=${f.juror1.getId}")) {
           p =>
@@ -516,7 +516,7 @@ class CommentsReportSpec extends ScopedAppDbSpec {
           (large.select(".large-comments .wlx-comment-round [aria-hidden=true]").text === "a deleted round") and
           (csv.tail.filter(_(1) == f.p(5).toString).map(_(5)) === List("Round “Round 2”", "a deleted round")) and
           (doc.html must not(contain(gone.toString))) and (large.html must not(contain(gone.toString))) and
-          (csv.flatten.exists(_.contains(gone.toString)) must beFalse)
+          (csv.flatten[String].exists(_.contains(gone.toString)) must beFalse)
       }
     }
   }

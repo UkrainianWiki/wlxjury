@@ -4,7 +4,7 @@ package round.edit
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{Round, RoundLimits}
 import modules.BlockingExecutionContext
-import org.specs2.mock.Mockito.mock
+import org.mockito.MockitoSugar.mock
 import play.api.test.Helpers
 import services.CriteriaSwitch
 import services.RoundService

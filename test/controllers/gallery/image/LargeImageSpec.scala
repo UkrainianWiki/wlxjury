@@ -285,7 +285,7 @@ class LargeImageSpec extends ScopedAppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(
+      redirectLocation(result) must beSome[String].which(
         _ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?filter=unrated&sort=file")
     }
   }
@@ -304,7 +304,7 @@ class LargeImageSpec extends ScopedAppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(
+      redirectLocation(result) must beSome[String].which(
         _ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?sort=file")
     }
   }
@@ -346,7 +346,7 @@ class LargeImageSpec extends ScopedAppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/0?module=byrate"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(
+      redirectLocation(result) must beSome[String].which(
         _ === s"/byrate/round/${round.id.get}/user/${user.id.get}/page/1?sort=rate")
     }
   }
@@ -366,7 +366,7 @@ class LargeImageSpec extends ScopedAppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/0?module=byrate"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(
+      redirectLocation(result) must beSome[String].which(
         _ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?module=byrate&sort=rate")
     }
   }
@@ -386,7 +386,7 @@ class LargeImageSpec extends ScopedAppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.last.pageId}/select/0?module=byrate"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(
+      redirectLocation(result) must beSome[String].which(
         _ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?module=byrate&sort=rate")
     }
   }
@@ -406,7 +406,7 @@ class LargeImageSpec extends ScopedAppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(
+      redirectLocation(result) must beSome[String].which(
         _ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?filter=unrated&sort=file")
     }
   }
@@ -426,7 +426,7 @@ class LargeImageSpec extends ScopedAppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.last.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(
+      redirectLocation(result) must beSome[String].which(
         _ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?filter=unrated&sort=file")
     }
   }
@@ -445,7 +445,7 @@ class LargeImageSpec extends ScopedAppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(
+      redirectLocation(result) must beSome[String].which(
         _ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?filter=unrated&sort=file")
     }
   }
@@ -464,7 +464,7 @@ class LargeImageSpec extends ScopedAppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/${images.last.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(
+      redirectLocation(result) must beSome[String].which(
         _ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?filter=unrated&sort=file")
     }
   }
@@ -486,7 +486,7 @@ class LargeImageSpec extends ScopedAppDbSpec {
         voteRequest(s"/large/round/${round.id.get}/pageid/$pageId/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
-      redirectLocation(result) must beSome.which(
+      redirectLocation(result) must beSome[String].which(
         _ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/$nextPageId?filter=unrated&sort=file")
     }
   }
@@ -799,8 +799,8 @@ class LargeImageSpec extends ScopedAppDbSpec {
         status(json) === OK
         val files = jsonImages(json)
         files.map(f => (f \ "pageId").as[Long]) === images.map(_.pageId)
-        files.flatMap(_.keys).toSet must not(contain("author"))
-        files.flatMap(_.keys).toSet must not(contain("description"))
+        files.flatMap(_.keys).toSet must not(contain(beEqualTo("author")))
+        files.flatMap(_.keys).toSet must not(contain(beEqualTo("description")))
         contentAsString(json) must not(contain("Photographer"))
 
         val page = large(app, juror1.email, roundA.getId, juror1.getId, images.head.pageId)
@@ -838,8 +838,8 @@ class LargeImageSpec extends ScopedAppDbSpec {
         val json = large(app, juror1.email, roundA.getId, juror1.getId, images.head.pageId, json = true)
         status(json) === OK
         val files = jsonImages(json)
-        files.flatMap(_.keys).toSet must not(contain("author"))
-        files.flatMap(_.keys).toSet must not(contain("description"))
+        files.flatMap(_.keys).toSet must not(contain(beEqualTo("author")))
+        files.flatMap(_.keys).toSet must not(contain(beEqualTo("description")))
         contentAsString(json) must not(contain("Photographer"))
         contentAsJson(json).as[Seq[JsValue]]
           .flatMap(f => (f \ "selection").as[Seq[JsValue]].map(v => (v \ "juryId").as[Long]))
@@ -871,8 +871,8 @@ class LargeImageSpec extends ScopedAppDbSpec {
         status(json) === OK
         val files = jsonImages(json)
         files.map(f => (f \ "pageId").as[Long]) === images.map(_.pageId)
-        files.flatMap(_.keys).toSet must not(contain("author"))
-        files.flatMap(_.keys).toSet must not(contain("description"))
+        files.flatMap(_.keys).toSet must not(contain(beEqualTo("author")))
+        files.flatMap(_.keys).toSet must not(contain(beEqualTo("description")))
         contentAsString(json) must not(contain("Photographer"))
 
         val page = large(app, organizer.email, roundB.getId, organizer.getId, images.head.pageId)
@@ -1041,7 +1041,7 @@ class LargeImageSpec extends ScopedAppDbSpec {
 
         val result = send(app, POST, "csrfToken" -> token)
         status(result) === SEE_OTHER
-        redirectLocation(result) must beSome.which(_.startsWith(s"/gallery/round/${round.getId}/"))
+        redirectLocation(result) must beSome[String].which(_.startsWith(s"/gallery/round/${round.getId}/"))
         rate() === Some(0)
       }
     }

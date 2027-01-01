@@ -141,7 +141,7 @@ class RoundRulesPageModelSpec extends Specification {
     "name only buttons of the flow model's File rules page, a section of its own each once given out, and, with the favourable facts, be offered exactly where that page shows the section's button to the viewer in the phase" in {
       val page = AsBuilt.model.resolved.page(AsBuilt.Rules).get
       val buttons = page.controls.collect { case b: Button => b.id -> b }.toMap
-      val named = Phase.all.flatMap(buttonsOf(_).values.flatten).toSet
+      val named = Phase.all.flatMap(buttonsOf(_).values.flatten[String]).toSet
       def shown(id: String, viewer: Viewer, phase: Phase) =
         buttons.get(id).exists(b => b.shown.viewers.exists(_(viewer)) && b.shown.phases.exists(_(phase)))
       val differences = for {

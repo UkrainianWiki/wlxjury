@@ -178,7 +178,7 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
         // the form kept: the name in its field, the token for the next send
         val form = Jsoup.parse(page).select("form#import-images")
         form.select("input[name=source]").attr("value") === name
-        form.select("input[name=csrfToken]").attr("value") must not(beEmpty)
+        form.select("input[name=csrfToken]").attr("value") must not(beEmpty[String])
         probed(commons) must beEmpty
         jobs(contest) === 0
       }
@@ -198,7 +198,7 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
         // the form kept: the name in its field, the token for the next send
         val form = doc.select("form#import-images")
         form.select("input[name=source]").attr("value") === "Only a category"
-        form.select("input[name=csrfToken]").attr("value") must not(beEmpty)
+        form.select("input[name=csrfToken]").attr("value") must not(beEmpty[String])
         probed(commons) must beEmpty
         jobs(contest) === 0
         contestDao.findById(contest.getId).flatMap(_.images) must beNone

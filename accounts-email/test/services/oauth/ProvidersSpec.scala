@@ -182,7 +182,7 @@ class ProvidersSpec extends Specification with BeforeAfterAll with BeforeEach {
 
   private def query(uri: URI): Map[String, String] =
     uri.getRawQuery
-      .split("&")
+      .split("&").toSeq
       .map(_.split("=", 2))
       .map(kv => kv(0) -> URLDecoder.decode(kv(1), UTF_8))
       .toMap

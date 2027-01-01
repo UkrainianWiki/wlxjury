@@ -12,7 +12,7 @@
    least the cut's score, the default, or the top N). A held cut it can't preselect is explained and
    needs a pick. Where the previous round's rating view shows the same cut, a link opens it there.
    data-cut-announce: what #top-n-status says once the box is in (the number of cuts, or why none). *@
-@implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
+@import bs.Layout.Implicits.{horizontal4 => implicitLayout}
 @field = @{ editRoundForm("topImages") }
 @stored = @{ field.value.map(_.trim).filter(_.nonEmpty) }
 @storedRate = @{ editRoundForm("minAvgRate").value.map(_.trim).filter(_.nonEmpty).flatMap(controllers.EditRound.threshold) }

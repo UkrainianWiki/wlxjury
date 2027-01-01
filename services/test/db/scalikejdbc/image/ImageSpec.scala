@@ -14,7 +14,7 @@ class ImageSpec extends RollbackDbSpec {
 
   "files" should {
 
-    "insert image" in new AutoRollbackDb {
+    "insert image" in AutoRollbackDb { implicit session =>
       val id = Unique.pageIds(1).head
       val contestId = newContest().getId
 
@@ -29,7 +29,7 @@ class ImageSpec extends RollbackDbSpec {
       imageDao.findAllBy(sqls.eq(imageDao.defaultAlias.pageId, id)) === Seq(image)
     }
 
-    "find by contest " in new AutoRollbackDb {
+    "find by contest " in AutoRollbackDb { implicit session =>
       val Seq(contest1, contest2) = newContests(2).map(_.getId)
 
       val images1 = Unique.pageIds(9).map(id => image(id))
@@ -43,7 +43,7 @@ class ImageSpec extends RollbackDbSpec {
       imageDao.findByContestId(contest2) === images2
     }
 
-    "contests can share images" in new AutoRollbackDb {
+    "contests can share images" in AutoRollbackDb { implicit session =>
       val Seq(contest1, contest2) = newContests(2).map(_.getId)
 
       val images1 = Unique.pageIds(9).map(id => image(id))

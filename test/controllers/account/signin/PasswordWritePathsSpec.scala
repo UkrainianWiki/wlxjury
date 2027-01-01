@@ -3,7 +3,7 @@ package account.signin
 
 import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.User
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import play.api.i18n.{Lang, MessagesImpl}
 import play.api.test._
 import scalikejdbc._
@@ -13,7 +13,8 @@ import testkit.{AppDbSpec, LogCapture, PasswordSignIns, SerialGroup, TestData, U
 /** Every way of setting a password stores a bcrypt hash, read in every account's row, and none of them puts it in
   * ScalikeJDBC's statement or failure log, read in every thread's statement lines.
   */
-class PasswordWritePathsSpec extends AppDbSpec with Mockito with PasswordStorageRequests with SerialGroup
+class PasswordWritePathsSpec extends AppDbSpec with IdiomaticMockito with ArgumentMatchersSugar
+    with PasswordStorageRequests with SerialGroup
     with CleanTablesEachExample {
   override protected def serialReason: String =
     "reads every account's stored hash and captures every thread's statements, ScalikeJDBC's logs on"
@@ -28,16 +29,16 @@ class PasswordWritePathsSpec extends AppDbSpec with Mockito with PasswordStorage
         val contest = newContest()
         val first = root()
 
-        val given = Unique.email("given")
+        val `given` = Unique.email("given")
         // an organizer's new user: no password until the invitation is accepted, whatever the form said
         val givenUser = userService.createUser(first,
-          User("Given", given, roles = Set("jury"), password = Some("given-password")), Some(contest))(
+          User("Given", `given`, roles = Set("jury"), password = Some("given-password")), Some(contest))(
           messages)
         stored(givenUser.getId) must beNone
-        PasswordSignIns.login(given, "given-password", PasswordUse.On) must beNone
+        PasswordSignIns.login(`given`, "given-password", PasswordUse.On) must beNone
         status(acceptLink(givenUser, "accepted-password")) === SEE_OTHER
         stored(givenUser.getId) must beSome(beMatching(Bcrypt4))
-        PasswordSignIns.login(given, "accepted-password", PasswordUse.On).flatMap(_.id) === givenUser.id
+        PasswordSignIns.login(`given`, "accepted-password", PasswordUse.On).flatMap(_.id) === givenUser.id
 
         // the own profile
         status(saveProfile(first, "changed-password")) === SEE_OTHER
@@ -50,7 +51,7 @@ class PasswordWritePathsSpec extends AppDbSpec with Mockito with PasswordStorage
         status(acceptLink(givenUser, "reset-password")) === SEE_OTHER
         stored(givenUser.getId) must beSome(beMatching(Bcrypt4))
         stored(givenUser.getId) !== before
-        PasswordSignIns.login(given, "accepted-password", PasswordUse.On) must beNone
+        PasswordSignIns.login(`given`, "accepted-password", PasswordUse.On) must beNone
 
         // a legacy hash, rehashed by signing in
         val old = root(Unique.email("legacy"), legacy("legacy-password"))

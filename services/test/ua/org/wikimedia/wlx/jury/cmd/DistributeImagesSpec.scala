@@ -2,15 +2,14 @@ package ua.org.wikimedia.wlx.jury.cmd
 
 import db.ImageRepo
 import db.scalikejdbc.{Round, User}
-import org.specs2.mock.Mockito
-import org.specs2.mock.Mockito.{mock, theStubbed}
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import org.specs2.mutable.Specification
 import scalikejdbc.{DBSession, NoSession}
 import ua.org.wikimedia.wlx.jury.Image
 import ua.org.wikimedia.wlx.jury.cmd.DistributeImagesSpec.{di, files, image, juror, noReads, round, video}
 import ua.org.wikimedia.wlx.jury.cmd.InMemoryDistribution._
 
-class DistributeImagesSpec extends Specification with Mockito {
+class DistributeImagesSpec extends Specification with IdiomaticMockito with ArgumentMatchersSugar {
   sequential
 
   "imagesByRound" should {
@@ -50,7 +49,7 @@ class DistributeImagesSpec extends Specification with Mockito {
 
 }
 
-object DistributeImagesSpec {
+object DistributeImagesSpec extends IdiomaticMockito {
   private val roundId = 1L
   private val contestId = 2L
   private val round = new Round(Some(roundId), 1, contestId = contestId)

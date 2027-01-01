@@ -64,7 +64,7 @@ class NestingGuardSpec extends ScopedDbSpec {
 
     "refuse an auto session's statement inside an example's own rolled-back transaction" in {
       var inside: Try[Int] = null
-      val (_, recorded) = NestedBorrows.expecting(new AutoRollbackDb {
+      val (_, recorded) = NestedBorrows.expecting(AutoRollbackDb { _ =>
         inside = Try(autoOne())
       })
       (inside.failed.toOption must beSome(beAnInstanceOf[NestedBorrows.Refused])) and (recorded must haveSize(1)) and

@@ -49,7 +49,7 @@ class RoundQuorumJobLockSpec extends DbSpec with RoundQuorumJobFixture with Seri
       // committed on its own connection between the window's read and the rows' lock
       h.onLock = Some(_ =>
         DB.localTx { implicit s => TestData.rateVote(file(1), a.getId, r, 1); TestData.rateVote(file(1), b.getId, r, -1) })
-      implicit val (service, _) = inline(h)
+      implicit val (service, _) = `inline`(h)
       val job = queued(change(service, round, 1, admin))
       (job.status === JobStatus.Done) and (rows(r, file(1)) === Seq(a.getId -> 1, b.getId -> -1)) and
         (perPage(r) === Map(file(1) -> 2, file(2) -> 1, file(3) -> 1)) and (RoundRebalanceHandler.quorumStateOf(
@@ -76,7 +76,7 @@ class RoundQuorumJobLockSpec extends DbSpec with RoundQuorumJobFixture with Seri
           // in a trim step, the round held for update and frozen: b's vote on file 3 waits, then finds it paused
           @volatile var duringTrim: Option[Future[Either[Round.VoteGate, Int]]] = None
           h.onLock = Some(_ => duringTrim = Some(Future(VoteJdbc.rateIfOpen(file(3), b.getId, r, 1, PageRates))))
-          val (service, _) = inline(h)
+          val (service, _) = `inline`(h)
           // a's vote on file 1, past its gate (the round share-locked) when the change is confirmed
           val ready = new CountDownLatch(1)
           val go = new CountDownLatch(1)
@@ -108,18 +108,19 @@ class RoundQuorumJobLockSpec extends DbSpec with RoundQuorumJobFixture with Seri
       def run(rateBoth: Boolean) = {
         val (round, js, admin, file) = setUp(3, 2, jurors = 2)
         val r = round.getId
-        val h = new LockHooks(chunkRows = 10) {
+        class FirstStep extends LockHooks(chunkRows = 10) {
           @volatile var first: Option[() => Unit] = None
           override def step(job: Job, ctx: StepContext): StepResult = {
             first.foreach { f => first = None; AnotherRequest(f()) }
             super.step(job, ctx)
           }
         }
+        val h = new FirstStep
         h.first = Some(() => {
           TestData.rateVote(file(2), js.head.getId, r, 1)
           if (rateBoth) TestData.rateVote(file(2), js(1).getId, r, -1)
         })
-        implicit val (service, _) = inline(h)
+        implicit val (service, _) = `inline`(h)
         val job = queued(change(service, round, 1, admin))
         (job, distribution(r), flags(r))
       }
@@ -147,7 +148,7 @@ class RoundQuorumJobLockSpec extends DbSpec with RoundQuorumJobFixture with Seri
           val r = round.getId
           val h = new LockHooks(chunkRows = 2)
           h.failAt = failAt
-          val (service, scheduler) = inline(h)
+          val (service, scheduler) = `inline`(h)
           val job = queued(change(service, round, 1, admin))
           val afterFail = flags(r)
           val cancel = failAt.map { _ =>

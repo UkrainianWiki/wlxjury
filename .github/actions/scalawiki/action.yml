@@ -28,6 +28,10 @@ runs:
         sha="${INPUT_SHA:-$(tr -d '[:space:]' < project/scalawiki.sha)}"
         [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a full commit SHA: '$sha'"; exit 1; }
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
+        # The version wlxjury's build asks for, which the publish takes: a commit fetched alone has no tag.
+        version="$(sed -nE 's/^val ScalawikiVersion = "([0-9][0-9A-Za-z.-]*)"$/\1/p' build.sbt)"
+        [ -n "$version" ] || { echo "::error::no ScalawikiVersion in build.sbt"; exit 1; }
+        echo "version=$version" >> "$GITHUB_OUTPUT"
     - name: Restore the scalawiki build for this commit
       id: cache
       # pinned by commit SHA, the release as a comment (dependencies practices §2.2)
@@ -35,12 +39,13 @@ runs:
       with:
         path: ~/.ivy2/local/org.scalawiki
         # bump v1 when what the build publishes changes (modules, flags)
-        key: scalawiki-ivy-local-${{ steps.pin.outputs.sha }}-jdk${{ inputs.jdk }}-v1
+        key: scalawiki-ivy-local-${{ steps.pin.outputs.sha }}-${{ steps.pin.outputs.version }}-jdk${{ inputs.jdk }}-v1
     - name: Build scalawiki and publish it locally
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       env:
         SCALAWIKI_SHA: ${{ steps.pin.outputs.sha }}
+        SCALAWIKI_VERSION: ${{ steps.pin.outputs.version }}
       run: |
         set -euo pipefail
         dir="$RUNNER_TEMP/scalawiki"
@@ -52,5 +57,6 @@ runs:
         # publishLocal runs no tests and makes no Wikimedia requests; no credentials here.
         # Only the modules wlxjury uses, and scalawiki-core's own dependency; no Scaladoc.
         sbt -J-Xmx1g -J-Dfile.encoding=UTF-8 \
+          "set ThisBuild / version := \"$SCALAWIKI_VERSION\"" \
           'set ThisBuild / Compile / packageDoc / publishArtifact := false' \
           http-extensions/publishLocal scalawiki-core/publishLocal scalawiki-wlx/publishLocal

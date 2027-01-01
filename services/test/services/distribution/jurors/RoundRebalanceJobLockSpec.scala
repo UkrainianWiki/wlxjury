@@ -94,7 +94,7 @@ class RoundRebalanceJobLockSpec extends DbSpec with RoundRebalanceJobFixture wit
         seen += ((Round.isPaused(r), Round.activeRounds(juror).exists(_.id.contains(r)),
           new GalleryService().pausedFor(juror, fresh), Round.activeRounds(stopped).exists(_.id.contains(r))))
       }))
-      implicit val (service, _) = inline(h)
+      implicit val (service, _) = `inline`(h)
       queued(service.add(round, y.getId, admin, signature(round)))
       (seen.toSeq === Seq((true, true, true, false))) and (flags(r) === (true -> 0)) and
         (Round.activeRounds(juror).exists(_.id.contains(r)) must beTrue) and
@@ -108,7 +108,7 @@ class RoundRebalanceJobLockSpec extends DbSpec with RoundRebalanceJobFixture wit
       val (_, round, js, _, admin, _) = setUp(3)
       val r = round.getId
       val nullJuror = js.head
-      implicit val (service, _) = inline(new LockRebalance(chunkRows = 10))
+      implicit val (service, _) = `inline`(new LockRebalance(chunkRows = 10))
       withNullableActive {
         sql"UPDATE round_user SET active = NULL WHERE round_id = $r AND user_id = ${nullJuror.getId}".update()
         val jury = service.jury(round)
@@ -236,7 +236,7 @@ class RoundRebalanceJobLockSpec extends DbSpec with RoundRebalanceJobFixture wit
         waiting = Some(page -> vote)
         waited = LockWaits.lockWait(vote) // it is blocked on the row's lock
       })
-      implicit val (service, _) = inline(h)
+      implicit val (service, _) = `inline`(h)
       queued(service.add(round, y.getId, admin, signature(round), js.map(_.getId)))
       val (page, vote) = waiting.get
       val (ratedPage, ratedJuror, _) = voteRow(ratedId).get
@@ -263,7 +263,7 @@ class RoundRebalanceJobLockSpec extends DbSpec with RoundRebalanceJobFixture wit
         sql"UPDATE images SET author = $name WHERE page_id = $page".update()
         raced = Some(page -> donor)
       })
-      implicit val (service, _) = inline(h)
+      implicit val (service, _) = `inline`(h)
       val job = queued(service.add(round, y.getId, admin, signature(round), js.map(_.getId)))
       val (page, donor) = raced.get
       (JobJdbc.findById(job.id).get.status === JobStatus.Done) and (rows(r, y.getId) must not(beEmpty)) and
@@ -286,12 +286,12 @@ class RoundRebalanceJobLockSpec extends DbSpec with RoundRebalanceJobFixture wit
       val pagesBefore = perPage(r)
       val juror = User.findInContest(js.head.getId, round.contestId).get
       val seen = mutable.Buffer.empty[((Boolean, Int, Option[Boolean], String), Boolean, Boolean, Boolean, Boolean)]
-      val h = new LockRebalance(chunkRows = 3) {
+      val h: LockRebalance = new LockRebalance(chunkRows = 3) {
         // read on other connections while a step moves rows: the round frozen, still stopped
         override protected def afterMove(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
           if (seen.isEmpty) seen += jurorsView(r, juror)
       }
-      implicit val (service, _) = inline(h)
+      implicit val (service, _) = `inline`(h)
       val preview = service.preview(round, y.getId, Some(js.map(_.getId)))
       val job = queued(service.add(round, y.getId, admin, signature(round), js.map(_.getId)))
       val done = JobJdbc.findById(job.id).get

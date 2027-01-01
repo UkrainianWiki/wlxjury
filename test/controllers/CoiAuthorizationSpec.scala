@@ -5,7 +5,7 @@ import db.scalikejdbc._
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import play.api.Application
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
@@ -27,7 +27,7 @@ import scala.jdk.CollectionConverters._
   * get nothing, on any page; the files page's conflicts are for the contest's organizers
   * and admins, and taking them out of a round, by its form, for its contest's admins.
   */
-class CoiAuthorizationSpec extends ScopedAppDbSpec with Mockito {
+class CoiAuthorizationSpec extends ScopedAppDbSpec with IdiomaticMockito with ArgumentMatchersSugar {
 
   /** The example's contest (with its other contest, the cast's), its round, its 3 files (the page ids the
     * example writes) and the board, auditor and staff members' emails by role.
@@ -442,7 +442,8 @@ class CoiAuthorizationSpec extends ScopedAppDbSpec with Mockito {
         // stored as MediaWiki names them (S2, N4): underscores as spaces
         board.flatMap(_.wikiAccount).toSet === Set(s"Board one$t", s"Board two$t")
         board.map(_.email).toSet === Set("")
-        there was no(mail).sendMail(any[User], any[User], any[String], any[String])
+        mail.sendMail(any[User], any[User], any[String], any[String]) wasNever called
+        ok
       }
     }
 

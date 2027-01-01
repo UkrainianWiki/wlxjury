@@ -59,7 +59,7 @@ class RoundReassignJobLockSpec extends DbSpec with RoundReassignJobFixture with 
         val xBefore = rows(r, x.getId)
         val h = new LockHooks(chunkRows = 10)
         h.beforeStep = Some(RoundRebalanceHandler.Phase.Stop -> (() => change(r, a)))
-        val (service, _) = inline(h)
+        val (service, _) = `inline`(h)
         val job = queued(service.reassign(round, x.getId, admin, service.preview(round, 0L).signature, Nil))
         val failed = JobJdbc.findById(job.id).get
         (failed.status aka what must_=== JobStatus.Failed) and
@@ -132,7 +132,7 @@ class RoundReassignJobLockSpec extends DbSpec with RoundReassignJobFixture with 
       // queued, before its first step locks and freezes the round: the Rounds page's Stop, committed on its own
       h.beforeStep = Some(RoundRebalanceHandler.Phase.Stop -> (() =>
         outcomes += (Round.setActiveOutcome(r, active = false, admin.id) -> flags(r))))
-      implicit val (service, runner) = inline(h)
+      implicit val (service, runner) = `inline`(h)
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       val failed = JobJdbc.findById(job.id).get
       val failedState = (roundUser(r, x.getId), flags(r))

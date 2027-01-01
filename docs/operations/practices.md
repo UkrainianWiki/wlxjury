@@ -368,7 +368,7 @@ error. `log` (the request and denial lines of one contest, account or reference)
 
 ## 6. Runtime limits
 
-The JVM is OpenJDK 17, the build's baseline ([deployment.md](../deployment.md), "Java 17 is
+The JVM is OpenJDK 21, the build's baseline ([deployment.md](../deployment.md), "Java 21 is
 required"). It runs with `-Xmx1g -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError` and
 `MALLOC_ARENA_MAX=2` (`/etc/default/wlxjury`); MariaDB has a 256 MiB buffer pool
 (`bench/cnf/recommended-60-wlxjury.cnf`, applied 2026-11-24, performance §4.6); pools, dispatchers and job workers have the budget

@@ -2,16 +2,16 @@ package services
 package imports
 
 import db.scalikejdbc.PoolTxRunner
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import org.scalawiki.dto.{Namespace, Page}
 import org.scalawiki.query.SinglePageQuery
-import org.specs2.mock.Mockito
 import scalikejdbc.sqls
 import testkit.ScopedDbSpec
 import ua.org.wikimedia.wlx.jury.JuryTestHelpers
 
 import scala.concurrent.Future
 
-class ContestSpec extends ScopedDbSpec with Mockito with JuryTestHelpers {
+class ContestSpec extends ScopedDbSpec with IdiomaticMockito with ArgumentMatchersSugar with JuryTestHelpers {
 
   "import contests" should {
     "import Ukraine" in {

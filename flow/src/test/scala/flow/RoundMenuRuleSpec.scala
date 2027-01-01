@@ -67,7 +67,7 @@ class RoundMenuRuleSpec extends Specification {
 
     "keep a tab shown as text apart from a tab not open yet: the one's page refuses its viewer, the other's opens with its own \"not yet\" content" in {
       (Text("k") must not(beEqualTo(NotYet("k")))) and
-        (Phase.all.flatMap(p => RoundMenuRule.of(p, Viewer.Organizer).toSeq.flatten).collect { case (_, n: NotYet) =>
+        (Phase.all.flatMap(p => RoundMenuRule.of(p, Viewer.Organizer).getOrElse(Nil)).collect { case (_, n: NotYet) =>
           n
         } must beEmpty)
     }
@@ -110,7 +110,7 @@ class RoundMenuRuleSpec extends Specification {
       val wrong = for {
         phase <- Phase.all
         viewer <- Viewer.all
-        open = RoundMenuRule.of(phase, viewer).toSeq.flatten.collect { case (tab, Open) => tab }
+        open = RoundMenuRule.of(phase, viewer).getOrElse(Nil).collect { case (tab, Open) => tab }
         want =
           RoundMenuRule.of(phase, viewer).map(_ => RoundMenuRule.next(phase).filter(open.contains).getOrElse(Statistics))
         if RoundMenuRule.nameTab(phase, viewer) != want

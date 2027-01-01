@@ -6,7 +6,7 @@ import db.scalikejdbc.{ImageJdbc, LegacyJuryOrgView, Round, RoundCriterion, Roun
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
-import org.specs2.mock.Mockito.mock
+import org.mockito.MockitoSugar.mock
 import play.api.Application
 import play.api.mvc.ControllerComponents
 import play.api.mvc.{AnyContentAsEmpty, AnyContentAsFormUrlEncoded, Request, Result}
@@ -363,7 +363,7 @@ class MutationAuthorizationSpec extends ScopedAppDbSpec {
           voteForm(FakeRequest(POST, s"/large/round/${round.getId}/pageid/$pageId/select/1?criteria=1").withCSRFToken,
             round))
         status(signedOut) === SEE_OTHER
-        redirectLocation(signedOut) must beSome.which(_.startsWith(routes.LoginController.login(None).url))
+        redirectLocation(signedOut) must beSome[String].which(_.startsWith(routes.LoginController.login(None).url))
 
         criteriaOf(round, juror) === Map(1L -> 3, 2L -> 4)
         criteriaOf(round, other, othersFile) === Map(1L -> 5)
@@ -541,7 +541,7 @@ class MutationAuthorizationSpec extends ScopedAppDbSpec {
         status(gallery(app, round, juror, 4)) === CONFLICT
         val fromLarge = large(app, round, juror, 4)
         status(fromLarge) === SEE_OTHER
-        redirectLocation(fromLarge) must beSome.which(_.startsWith(s"/gallery/round/${round.getId}/"))
+        redirectLocation(fromLarge) must beSome[String].which(_.startsWith(s"/gallery/round/${round.getId}/"))
         stored(round, juror) === Some(2)
       }
     }
@@ -562,7 +562,7 @@ class MutationAuthorizationSpec extends ScopedAppDbSpec {
         (contentAsJson(inGallery) \ "error").as[String] === "round_closed"
         val fromLarge = large(app, round, juror, 4)
         status(fromLarge) === SEE_OTHER
-        redirectLocation(fromLarge) must beSome.which(_.startsWith(s"/gallery/round/${round.getId}/"))
+        redirectLocation(fromLarge) must beSome[String].which(_.startsWith(s"/gallery/round/${round.getId}/"))
         stored(round, juror) === Some(2)
 
         // only the stopped juror: another juror of the round still votes
@@ -610,7 +610,7 @@ class MutationAuthorizationSpec extends ScopedAppDbSpec {
 
         val result = large(app, round, juror, 10, criteria = Some(1L))
         status(result) === SEE_OTHER
-        redirectLocation(result) must beSome.which(_.startsWith(s"/gallery/round/${round.getId}/"))
+        redirectLocation(result) must beSome[String].which(_.startsWith(s"/gallery/round/${round.getId}/"))
         criteriaOf(round, juror) === Map(1L -> 3, 2L -> 4)
         stored(round, juror) === Some(7)
       }
@@ -1376,7 +1376,7 @@ class MutationAuthorizationSpec extends ScopedAppDbSpec {
         )
 
         status(result) mustEqual SEE_OTHER
-        redirectLocation(result) must beSome.which(_.startsWith("/admin/rounds"))
+        redirectLocation(result) must beSome[String].which(_.startsWith("/admin/rounds"))
         roundDao.findById(homeRound.getId).flatMap(_.name) must beSome("Renamed")
       }
     }
@@ -1468,7 +1468,7 @@ class MutationAuthorizationSpec extends ScopedAppDbSpec {
         )
 
         status(result) mustEqual SEE_OTHER
-        redirectLocation(result) must beSome.which(_.startsWith("/admin/rounds"))
+        redirectLocation(result) must beSome[String].which(_.startsWith("/admin/rounds"))
         roundDao.findById(homeRound.getId).map(_.active) must beSome(false)
       }
     }

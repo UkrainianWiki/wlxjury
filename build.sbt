@@ -132,7 +132,7 @@ lazy val remoteCacheOffSettings: Seq[Setting[_]] =
 // pull at that moment finds no jar or a truncated one. This push writes an entry only when its key has none, into a
 // staging folder in the cache folder, and renames the whole version folder into place (one rename on one file
 // system), so a pull finds no entry or a whole one, and an entry once written never changes. The layout is the one
-// sbt's pull reads: <org>/<module>_2.13/0.0.0-<key>/<module>_2.13-0.0.0-<key>-cached-<compile|test>.jar, with
+// sbt's pull reads: <org>/<module>_3/0.0.0-<key>/<module>_3-0.0.0-<key>-cached-<compile|test>.jar, with
 // its .sha1 and .md5, which Ivy checks.
 def remoteCachePush(config: Configuration): Setting[Task[Unit]] =
   config / pushRemoteCache := Def.taskDyn {
@@ -235,10 +235,12 @@ remoteCacheOffSettings
 
 // The full-names wart (workflow practices §5.6): warts.NoQualifiedName, a WartRemover wart built by the subproject
 // warts/ and run by the compiler on the main code of the application and its modules, the tests and the Gatling
-// simulations. Each hit is a compile error by default (=error); -Dwlxjury.full-names=warn makes it a warning, and =off, for a one-off local run, leaves
-// WartRemover out of the projects altogether (the compile and its options, the remote cache key, as without it).
+// simulations. =error makes each hit a compile error, =warn a warning, and =off leaves WartRemover out of the projects
+// altogether (the compile and its options, the remote cache key, as without it).
+// TODO the default is off, not error, only until warts/ is ported to Scala 3 (#608): the warts are Scala 2.13 compiler
+// plugins, and WartRemover's first release for Scala 3.9.0 is 3.7.0.
 lazy val fullNames: Option[String] =
-  sys.props.get("wlxjury.full-names").map(_.trim).filter(_.nonEmpty).getOrElse("error") match {
+  sys.props.get("wlxjury.full-names").map(_.trim).filter(_.nonEmpty).getOrElse("off") match {
     case "off"                      => None
     case level @ ("warn" | "error") => Some(level)
     case other                      =>
@@ -320,7 +322,8 @@ lazy val warts =
     .disablePlugins(WartRemover)
     .settings(
       name := "wlxjury-warts",
-      scalaVersion := (LocalRootProject / scalaVersion).value,
+      // still Scala 2: the wart is written against Scala 2's compiler API (the Scala 3 port is to do)
+      scalaVersion := "2.13.18",
       publish / skip := true,
       libraryDependencies ++= Seq(
         ("org.wartremover" % "wartremover" % wartremover.Wart.PluginVersion).cross(CrossVersion.full),
@@ -348,7 +351,7 @@ lazy val flow =
       scalaVersion := (LocalRootProject / scalaVersion).value,
       // a `match` that misses a case is an error here: RoundActions names every phase for every action, so a phase
       // added later does not compile until each action says what it is there
-      scalacOptions += "-Wconf:cat=other-match-analysis:error",
+      scalacOptions += "-Wconf:id=E029:error",
       libraryDependencies += "org.specs2" %% "specs2-core" % "4.20.9" % Test,
       Test / fork := true,
       Test / baseDirectory := (LocalRootProject / baseDirectory).value,
@@ -639,6 +642,10 @@ lazy val root =
         (Test / unmanagedSources).value.filterNot(_.toPath.startsWith(simulations))
       },
       Gatling / javaOptions += "-Dconfig.file=test/resources/application.conf",
+      // Gatling, on Scala 2.13, calls quicklens' 2.13 classes, which the _3 jar's of the same names would hide
+      // (NoSuchMethodError at the first request): the simulations run without the _3 jar, whose one user here,
+      // tapir's API docs, has its calls inlined
+      Gatling / fullClasspath := (Gatling / fullClasspath).value.filterNot(_.data.getName.startsWith("quicklens_3-")),
       // Forward -Dgatling.* overrides, the server image and -Dwlxjury.test.db-direct to Gatling JVM
       Gatling / javaOptions ++= sys.props.toSeq.collect {
         case (k, v) if k.startsWith("gatling.") || k == "wlxjury.test.mariadb-image" || k == "wlxjury.test.db-direct" =>
@@ -727,13 +734,13 @@ Universal / mappings := {
 Test / unmanagedSources += baseDirectory.value / "project" / "BuildIdentity.scala"
 
 // The docker-compose image (`sbt Docker/publishLocal`, docker-compose.yml): the ZIP's files under
-// /opt/docker on a Java 17 JRE, run as a non-root user. The base is pinned by digest, and that
+// /opt/docker on a Java 21 JRE, run as a non-root user. The base is pinned by digest, and that
 // digest is itself at least 14 days old (dependencies practices §1.1, §2.3): Temurin 17.0.20.1
 // (production's JRE) on Ubuntu 22.04, the build of 2026-10-17 (the tag is rebuilt for OS
 // updates; this digest is the one docker-library/repo-info recorded then). 17.0.21 (2026-10-22)
 // was 13 days old on 2026-11-04.
 Docker / packageName := "wlxjury"
-dockerBaseImage := "eclipse-temurin:17.0.20.1_1-jre-jammy@sha256:b3054a20e1a851574cdb1692dd0db5310c647e62214a2a7abecbec1b9e3ae8f1"
+dockerBaseImage := "eclipse-temurin:21.0.13.1_2-jre-jammy@sha256:c49679030e6d840bd2ec87f6f0fe4bef44f788db4b80128c2b09f71563aa1a7f"
 // The version tag, and `local`, the tag docker-compose.yml runs (it needn't change per release).
 dockerAliases := Seq(dockerAlias.value, dockerAlias.value.withTag(Some("local")))
 dockerExposedPorts := Seq(9000)
@@ -771,14 +778,12 @@ pipelineStages := Seq(digest)
 // for it. `sbt doc` still builds it locally.
 PlayKeys.includeDocumentationInBinary := false
 
-// The compiler is never older than the scala-library a dependency needs (Play 3.0.12 declares 2.13.18):
-// 2.13's library is backward but not forward binary compatible, and sbt refuses an older compiler
-// (SIP-51). 2.13.18 miscompiles a single Int literal passed to `Long*` (or another widening into
-// numeric varargs) when a later parameter list's default argument is used, e.g. createContests(10)
-// with `(implicit session: DBSession = AutoSession)`: the Seq holds a boxed Integer and unboxing throws
-// ClassCastException at run time. So no such method takes a default after numeric varargs
-// (dependencies practices §1.2b; the test helpers take db.scalikejdbc.SessionOrAuto instead).
-scalaVersion := "2.13.18"
+// Scala 3.9.0, the long-term-support line: on scalawiki 0.8, its first Scala 3
+// line. Under 2.13.18 a single Int literal passed to `Long*` (or another widening into
+// numeric varargs) was miscompiled when a later parameter list's default argument was used, e.g.
+// createContests(10) with `(implicit session: DBSession = AutoSession)`; no such method takes a default
+// after numeric varargs (dependencies practices §1.2b; the test helpers take db.scalikejdbc.SessionOrAuto).
+scalaVersion := "3.9.0"
 
 // Keep source decoding and forked JVM defaults deterministic across machines. Spelled as Play spells it in root's
 // options (`-encoding utf8`): sbt-wartremover makes the options distinct, which would drop the second `-encoding`
@@ -787,10 +792,10 @@ ThisBuild / scalacOptions += "-encoding"
 ThisBuild / scalacOptions += "utf8"
 ThisBuild / javacOptions += "-encoding"
 ThisBuild / javacOptions += "UTF-8"
-// Java 17 is the baseline (the user, 2026-11-04; production runs OpenJDK 17): class files and the
-// JDK API are 17's whatever JDK builds, so a newer local JDK can't slip in a newer API.
-ThisBuild / scalacOptions += "-release:17"
-ThisBuild / javacOptions ++= Seq("--release", "17")
+// Java 21 is the baseline of the Scala 3 port: scalawiki 0.8.0's class files are Java 21's. Class files
+// and the JDK API are 21's whatever JDK builds, so a newer local JDK can't slip in a newer API.
+ThisBuild / scalacOptions += "-release:21"
+ThisBuild / javacOptions ++= Seq("--release", "21")
 ThisBuild / javaOptions += "-Dfile.encoding=UTF-8"
 Universal / javaOptions += "-Dfile.encoding=UTF-8"
 
@@ -799,7 +804,7 @@ val ScalikejdbcVersion = "4.3.5"
 val FlywayVersion = "13.12.0"
 val MariadbClientVersion = "3.5.3"
 val ScalikejdbcPlayVersion = "3.0.1-scalikejdbc-4.3"
-val ScalawikiVersion = "0.7.0-SNAPSHOT"
+val ScalawikiVersion = "0.8.0-M1"
 // play-mailer 10 is the Play 3 line (org.playframework); 9.x was Play 2.9's (com.typesafe.play)
 val PlayMailerVersion = "10.1.0"
 // The version play-mailer brings, for core, which parses pasted addresses with it: update both together
@@ -823,15 +828,7 @@ val TapirVersion = "1.11.15"
 val MunitVersion = "1.3.6"
 val GatlingVersion = "3.8.4"
 
-val ScalawikiPlayJson2 = Seq(
-  ExclusionRule("com.typesafe.play", "play-json_2.13"),
-  ExclusionRule("com.typesafe.play", "play-functional_2.13")
-)
-val ScalawikiCharts = Seq(
-  ExclusionRule("de.sciss"), // scala-chart
-  ExclusionRule("org.scala-lang.modules", "scala-swing_2.13"),
-  ExclusionRule("org.jfree") // jfreechart, jcommon
-)
+val ScalawikiCharts = ExclusionRule("org.jfree") // jfreechart, jcommon
 
 // What core's classes are compiled against, which the root's use too.
 lazy val coreLibraries: Seq[ModuleID] = Seq(
@@ -839,14 +836,10 @@ lazy val coreLibraries: Seq[ModuleID] = Seq(
   "org.scalikejdbc" %% "scalikejdbc" % ScalikejdbcVersion,
   "org.scalikejdbc" %% "scalikejdbc-orm" % ScalikejdbcVersion,
   "org.flywaydb" % "flyway-core" % FlywayVersion,
-  // scalawiki-core still declares play-json 2.9.4 under the old `com.typesafe.play` group, which
-  // Coursier keeps beside Play's `org.playframework` 3.0.x: the same 306 classes twice, 2.9.4
-  // first on the classpath. Every member wlxjury, Play, Tapir and scalawiki call exists in 3.0.x
-  // (runtime jars investigation, decision 4). scalawiki-wlx brings scala-chart (with scala-swing,
-  // jfreechart and jcommon) for its stat-bot reports, which wlxjury never runs (decision 2).
-  // Both exclusions go once scalawiki moves to play-json 3 and splits its stat module out.
-  "org.scalawiki" %% "scalawiki-core" % ScalawikiVersion excludeAll (ScalawikiPlayJson2: _*),
-  "org.scalawiki" %% "scalawiki-wlx" % ScalawikiVersion excludeAll (ScalawikiPlayJson2 ++ ScalawikiCharts: _*)
+  // scalawiki-wlx brings jfreechart (with jcommon) for its stat-bot reports, which wlxjury never runs (runtime
+  // jars investigation, decision 2).
+  "org.scalawiki" %% "scalawiki-core" % ScalawikiVersion,
+  "org.scalawiki" %% "scalawiki-wlx" % ScalawikiVersion excludeAll ScalawikiCharts
 )
 
 // What services' classes are compiled against beside those, which the modules' above it and the root's use too.
@@ -875,7 +868,7 @@ lazy val apiLibraries: Seq[ModuleID] = Seq(
   // the REST API (api.ApiRouter) on Play's own server, through its filters; Play's Pekko
   // HTTP server stays out (the app runs on Netty)
   "com.softwaremill.sttp.tapir" %% "tapir-play-server" % TapirVersion excludeAll (
-    ExclusionRule("org.playframework", "play-pekko-http-server_2.13")
+    ExclusionRule("org.playframework", "play-pekko-http-server_3")
   ),
   "com.softwaremill.sttp.tapir" %% "tapir-json-play" % TapirVersion,
   "com.softwaremill.sttp.tapir" %% "tapir-swagger-ui-bundle" % TapirVersion
@@ -908,8 +901,9 @@ lazy val webLibraries: Seq[ModuleID] = Seq(
 
 // What the specs of every module are compiled against and run with.
 lazy val testLibraries: Seq[ModuleID] = Seq(
-  "org.scalikejdbc" %% "scalikejdbc-test" % ScalikejdbcVersion % Test,
   specs2 % Test,
+  // the mocks: specs2-mock has no Scala 3 build, and mockito-scala's own specs2 module turns any matcher into a value
+  "org.mockito" %% "mockito-scala" % "2.2.4" % Test,
   jdbc % Test,
   "com.dimafeng" %% "testcontainers-scala-mariadb" % TestcontainersScalaVersion % Test,
   "net.java.dev.jna" % "jna" % "5.19.1" % Test,
@@ -920,6 +914,10 @@ lazy val testLibraries: Seq[ModuleID] = Seq(
   // version the test classpath already resolved (through jmh's bytecode generator), named so that it stays
   "org.ow2.asm" % "asm" % "9.7.1" % Test
 )
+// Gatling 3.8.4 is built on Scala 2.13 and brings quicklens and scala-parser-combinators for 2.13 to the
+// test classpath beside the _3 ones: tolerated until the port moves the load tests (a Gatling without a
+// Scala 2.13 dependency, or none), so that the main code compiles meanwhile.
+conflictWarning := conflictWarning.value.copy(failOnConflict = false)
 
 libraryDependencies ++= coreLibraries ++ servicesLibraries ++ apiLibraries ++ graphqlLibraries ++ webLibraries ++
   testLibraries ++ Seq(
@@ -1037,7 +1035,7 @@ Test / fork := true
 // A private member of a test source that nothing reads is an error, not a warning: a spec's own helpers are
 // private (testing practices §1.4a, testkit.SpecMembersSpec), so scalac finds the dead ones. Test sources only:
 // the app's compile and the Gatling simulations' (which inherits Test's options) keep theirs.
-val testUnusedPrivates = Seq("-Wunused:privates", "-Wconf:cat=unused-privates:e")
+val testUnusedPrivates = Seq("-Wunused:privates", "-Wconf:id=E198:e")
 Test / scalacOptions ++= testUnusedPrivates
 Gatling / scalacOptions ~= (_.filterNot(testUnusedPrivates.contains))
 // Forward -Dintegration, -Ddocker.tests, -Dgenerate.baseline, -Dimport.* (ImportScaleSpec),

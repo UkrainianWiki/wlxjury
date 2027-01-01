@@ -1,7 +1,7 @@
 package ua.org.wikimedia.wlx.jury
 
 import db.scalikejdbc._
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import scalikejdbc._
 import services.RoundService
 import services.TestRoundServices
@@ -12,7 +12,7 @@ import testkit.Unique
 import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
 import ua.org.wikimedia.wlx.jury.cmd.InMemoryDistribution._
 
-class ImageDistributorSpec extends ScopedDbSpec with Mockito {
+class ImageDistributorSpec extends ScopedDbSpec with IdiomaticMockito with ArgumentMatchersSugar {
 
   private lazy val di = new DistributeImages(ImageJdbc)
   private lazy val roundService = TestRoundServices.roundService()

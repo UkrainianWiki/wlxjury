@@ -141,7 +141,7 @@ class TileImageSpec extends Specification with ExamplesAtOnce {
       forall(Seq(ThumbSizes.Legacy, ThumbSizes.Standard)) { sizes =>
         val t = TileImage.tile(image(0, 0), sizes)
         (t.box must beSome((260, 200))) and (t.candidates must beEmpty) and (t.sizes must beNone) and
-          (t.src must not(beEmpty))
+          (t.src must not(beEmpty[String]))
       }
     }
 

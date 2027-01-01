@@ -252,7 +252,7 @@ object WritePathStress {
               ON DUPLICATE KEY UPDATE round_id = VALUES(round_id)""".update()
       }
 
-    def given(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
+    def `given`(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
       pageIds.grouped(2000).foreach(chunk =>
         sql"DELETE FROM $table WHERE round_id = $roundId AND page_id IN ($chunk)".update())
 
@@ -289,7 +289,7 @@ object WritePathStress {
 
     override protected def afterInsert(round: Round, rows: Seq[Vote])(
         implicit session: DBSession): Unit =
-      Stripped.given(round.getId, rows.map(_.pageId).distinct)
+      Stripped.`given`(round.getId, rows.map(_.pageId).distinct)
 
     override def step(job: Job, ctx: StepContext): StepResult = {
       val before = stateOf(job)

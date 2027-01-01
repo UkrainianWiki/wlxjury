@@ -17,7 +17,7 @@
    stylesheet rule hides the panels of the choices not taken (main.css, .round-source-panel),
    round-source.js also disables their fields; a panel with an error stays shown. Shared by the round
    form (a new round, a re-apply) and a distributed round's source edit page (R2b, round/sourceEdit). *@
-@implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
+@import bs.Layout.Implicits.{horizontal4 => implicitLayout}
 @* "Yes, add them" under the box `box` (V123, Q9), with its error if the save asked for it *@
 @confirmBox(box: String) = {
     @defining(editRoundForm(box + "Confirmed")) { confirm =>

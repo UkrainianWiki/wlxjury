@@ -41,10 +41,10 @@ class RoundEditingFormatsSpec extends Specification {
       val st = both.as[DistributionState]
       val written = Json.toJsObject(st)
       (st.passes === Passes(rescanned = true, topUpRescanned = true, toppedUp = 3L, topUpRows = 4L)) and
-        (written.keys must not(contain("rescanned"))) and
+        (written.keys must not(contain(beEqualTo("rescanned")))) and
         ((written \ "passes" \ "rescanned").as[Boolean] must beTrue) and
         (written.as[DistributionState] === st) and
-        (Json.toJsObject(DistributionState(phase = "assign")).keys must not(contain("rescanned")))
+        (Json.toJsObject(DistributionState(phase = "assign")).keys must not(contain(beEqualTo("rescanned"))))
     }
   }
 
@@ -81,7 +81,7 @@ class RoundEditingFormatsSpec extends Specification {
         // too few receivers: every file to every juror (0), one juror per file, two
         val alone =
           Seq("0", "1", "2").map(n => n -> JobError(RoundRebalanceHandler.AloneKey, Seq("Alice", "3", n)).message)
-        (JobError(RoundRebalanceHandler.FewReceiversKey, Seq("3", "1")).message must not(beEmpty)) and
+        (JobError(RoundRebalanceHandler.FewReceiversKey, Seq("3", "1")).message must not(beEmpty[String])) and
           foreach(alone) { case (n, text) =>
             (text aka s"$l N=$n" must contain("Alice")) and (text must contain("3")) and
               (text must not(contain("{"))) and
@@ -139,7 +139,8 @@ class RoundEditingFormatsSpec extends Specification {
         foreach(cases) { case (key, one, many) =>
           val a = m(key, one: _*)
           val b = m(key, many: _*)
-          (a aka s"$l $key (one)" must not(beEmpty)) and (a must not(contain("{"))) and (b must not(contain("{"))) and
+          (a aka s"$l $key (one)" must not(beEmpty[String])) and (a must not(contain("{"))) and (b must not(
+            contain("{"))) and
             (a aka s"$l $key" must not(be_==(b)))
         }
       }

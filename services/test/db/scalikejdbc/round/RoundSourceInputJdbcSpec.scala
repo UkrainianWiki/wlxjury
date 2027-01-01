@@ -40,7 +40,7 @@ class RoundSourceInputJdbcSpec extends ScopedRollbackDbSpec {
 
   "resolving a version's lines" should {
     "write each line's outcome and file; leave a line not pending, a number with no line and the other version" in
-      new AutoRollbackDb {
+      AutoRollbackDb { implicit session =>
         // line 4 a duplicate on saving, 5 unreadable; 7 still to look up (not in this chunk)
         val (batch, reference) = twoVersions(Seq(1 -> "pending", 2 -> "pending", 3 -> "pending", 4 -> "duplicate",
           5 -> "unreadable", 6 -> "pending", 7 -> "pending", 8 -> "pending"))
@@ -59,13 +59,13 @@ class RoundSourceInputJdbcSpec extends ScopedRollbackDbSpec {
           (rows(batch) === rows(reference))
       }
 
-    "write nothing for no lines" in new AutoRollbackDb {
+    "write nothing for no lines" in AutoRollbackDb { implicit session =>
       val (batch, _) = twoVersions(Seq(1 -> "pending"))
       (RoundSourceInputJdbc.resolve(batch, Nil) === 0) and (rows(batch) === Seq((1, "pending", None)))
     }
 
     "write a chunk of lines that name no file (every page id NULL) as the statement a line does" in
-      new AutoRollbackDb {
+      AutoRollbackDb { implicit session =>
         val (batch, reference) = twoVersions((1 to 4).map(_ -> "pending"))
         val outcomes = (1 to 3).map(Outcome(_, "missing", None))
         val written = RoundSourceInputJdbc.resolve(batch, outcomes)
@@ -75,7 +75,7 @@ class RoundSourceInputJdbcSpec extends ScopedRollbackDbSpec {
       }
 
     "write a list longer than a statement's chunk, given in any order, as the statement a line does" in
-      new AutoRollbackDb {
+      AutoRollbackDb { implicit session =>
         val n = UpdateChunk * 2 + 3
         val (batch, reference) = twoVersions((1 to n).map(i => i -> (if (i % 7 == 0) "unreadable" else "pending")))
         val outcomes = (1 to n).reverse.map { i =>
