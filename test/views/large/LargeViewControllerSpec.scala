@@ -4,7 +4,7 @@ package large
 import controllers.{GalleryView, ListOrder, Neighbourhood, RoundList, VoteFilter}
 import db.scalikejdbc.{Round, User}
 import org.jsoup.Jsoup
-import play.api.mvc.Flash
+import play.api.mvc.{AnyContentAsEmpty, Flash, Request}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers
@@ -20,8 +20,8 @@ class LargeViewControllerSpec extends AppSpec {
 
   "large view [J-20, J-21]" should {
     "have correct rating link" in {
-      implicit val request = FakeRequest("GET", "/").withCSRFToken
-      implicit val messages = Helpers.stubMessagesApi().preferred(request)
+      implicit val request: Request[AnyContentAsEmpty.type] = FakeRequest("GET", "/").withCSRFToken
+      implicit val messages: Messages = Helpers.stubMessagesApi().preferred(request)
       implicit val flash: Flash = Flash()
 
       val files = Seq(
@@ -65,8 +65,8 @@ class LargeViewControllerSpec extends AppSpec {
     }
 
     "give the worst mark by Delete and its button, clear by Backspace and its button, all by paths [J-38]" in {
-      implicit val request = FakeRequest("GET", "/").withCSRFToken
-      implicit val messages = Helpers.stubMessagesApi().preferred(request)
+      implicit val request: Request[AnyContentAsEmpty.type] = FakeRequest("GET", "/").withCSRFToken
+      implicit val messages: Messages = Helpers.stubMessagesApi().preferred(request)
       implicit val flash: Flash = Flash()
 
       val round =
@@ -149,8 +149,8 @@ class LargeViewControllerSpec extends AppSpec {
     }
 
     "keep the monument filter in its keys' and stars' votes and moves, all by paths" in {
-      implicit val request = FakeRequest("GET", "/").withCSRFToken
-      implicit val messages = Helpers.stubMessagesApi().preferred(request)
+      implicit val request: Request[AnyContentAsEmpty.type] = FakeRequest("GET", "/").withCSRFToken
+      implicit val messages: Messages = Helpers.stubMessagesApi().preferred(request)
       implicit val flash: Flash = Flash()
 
       val files = Seq(1L, 2L, 3L).map(id => ImageWithRating(Image(pageId = id, title = s"File:$id.jpg"), votes = Nil))
@@ -178,8 +178,8 @@ class LargeViewControllerSpec extends AppSpec {
     }
 
     "keep the author filter (staff only) in its keys' and stars' votes and moves, all by paths" in {
-      implicit val request = FakeRequest("GET", "/").withCSRFToken
-      implicit val messages = Helpers.stubMessagesApi().preferred(request)
+      implicit val request: Request[AnyContentAsEmpty.type] = FakeRequest("GET", "/").withCSRFToken
+      implicit val messages: Messages = Helpers.stubMessagesApi().preferred(request)
       implicit val flash: Flash = Flash()
 
       val files = Seq(1L, 2L, 3L).map(id => ImageWithRating(Image(pageId = id, title = s"File:$id.jpg"), votes = Nil))
@@ -206,8 +206,8 @@ class LargeViewControllerSpec extends AppSpec {
     }
 
     "keep the binary order of all the jurors' votes in its links" in {
-      implicit val request = FakeRequest("GET", "/").withCSRFToken
-      implicit val messages = Helpers.stubMessagesApi().preferred(request)
+      implicit val request: Request[AnyContentAsEmpty.type] = FakeRequest("GET", "/").withCSRFToken
+      implicit val messages: Messages = Helpers.stubMessagesApi().preferred(request)
 
       val files = Seq(1L, 2L).map(id => ImageWithRating(Image(pageId = id, title = s"File:$id.jpg"), votes = Nil))
       val round = Round(id = Some(1), number = 1, contestId = 1, active = true, rates = Round.binaryRound)

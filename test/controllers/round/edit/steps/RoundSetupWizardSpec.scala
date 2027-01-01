@@ -470,7 +470,7 @@ class RoundSetupWizardSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val plain = post(app, Some(w.admin), contest.getId, form.attr("action"),
           posted(form).filterNot(_._1.startsWith("jurors[")))
         (status(result) === BAD_REQUEST) and (doc.selectFirst("#directions").`val`() === "Typed directions") and
-          (doc.select("#flash-error").text must not(beEmpty)) and
+          (doc.select("#flash-error").text must not(beEmpty[String])) and
           (status(plain) === SEE_OTHER) and (redirectLocation(plain) must beSome(startWith(jurorsPath(held)))) and
           (stored(held) === ((None, None, None))) and (roundDao.findById(held.getId).get.inReview must beTrue)
       }

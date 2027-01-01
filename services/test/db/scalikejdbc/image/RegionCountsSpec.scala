@@ -45,12 +45,12 @@ class RegionCountsSpec extends ScopedRollbackDbSpec {
 
   "a juror's region counts" should {
 
-    "count the juror's files per region, without those without a monument id" in new AutoRollbackDb {
+    "count the juror's files per region, without those without a monument id" in AutoRollbackDb { implicit session =>
       val v = votes()
       juror(v) === Map("07" -> 2, "14" -> 1, "99" -> 1)
     }
 
-    "count a rate filter's files, every region kept" in new AutoRollbackDb {
+    "count a rate filter's files, every region kept" in AutoRollbackDb { implicit session =>
       val v = votes()
       juror(v, rate = Some(1)) === Map("07" -> 1, "14" -> 1, "99" -> 0)
       juror(v, rate = Some(-1)) === Map("07" -> 1, "14" -> 0, "99" -> 0)
@@ -59,13 +59,13 @@ class RegionCountsSpec extends ScopedRollbackDbSpec {
       juror(v, rated = Some(false)) === Map("07" -> 0, "14" -> 0, "99" -> 1)
     }
 
-    "apply rate and rated together just as the gallery does" in new AutoRollbackDb {
+    "apply rate and rated together just as the gallery does" in AutoRollbackDb { implicit session =>
       val v = votes()
       juror(v, rate = Some(-1), rated = Some(true)) === Map("07" -> 0, "14" -> 0, "99" -> 0)
       juror(v, rate = Some(1), rated = Some(true)) === Map("07" -> 1, "14" -> 1, "99" -> 0)
     }
 
-    "be read from the juror's index alone" in new AutoRollbackDb {
+    "be read from the juror's index alone" in AutoRollbackDb { implicit session =>
       val v = votes()
       val plan = sql"""EXPLAIN SELECT LEFT(SUBSTRING_INDEX(s.monument_id, '-', 1), 3) AS region, SUM(s.rate = 1)
                        FROM vote s WHERE s.jury_id = ${v.juror1} AND s.round_id = ${v.round}
@@ -78,17 +78,17 @@ class RegionCountsSpec extends ScopedRollbackDbSpec {
 
   "a whole round's region counts" should {
 
-    "count a file voted on by several jurors once" in new AutoRollbackDb {
+    "count a file voted on by several jurors once" in AutoRollbackDb { implicit session =>
       val round = votes().round
       wholeRound(round) === Map("07" -> 2, "14" -> 1, "99" -> 1)
     }
 
-    "apply combined rate filters to the same vote" in new AutoRollbackDb {
+    "apply combined rate filters to the same vote" in AutoRollbackDb { implicit session =>
       val round = votes().round
       wholeRound(round, rate = Some(-1), rated = Some(true)) === Map("07" -> 0, "14" -> 0, "99" -> 0)
     }
 
-    "count the files a rate filter lists: those with such a vote" in new AutoRollbackDb {
+    "count the files a rate filter lists: those with such a vote" in AutoRollbackDb { implicit session =>
       val round = votes().round
       wholeRound(round, rate = Some(1)) === Map("07" -> 1, "14" -> 1, "99" -> 0)
       wholeRound(round, rate = Some(-1)) === Map("07" -> 1, "14" -> 1, "99" -> 0)

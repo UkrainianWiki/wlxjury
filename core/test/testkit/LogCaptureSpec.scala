@@ -3,10 +3,10 @@ package testkit
 import ch.qos.logback.classic.joran.JoranConfigurator
 import ch.qos.logback.classic.{Level, Logger, LoggerContext}
 import org.slf4j.LoggerFactory
-import org.specs2.execute.{Typecheck, TypecheckError}
 import org.specs2.mutable.Specification
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
+import scala.compiletime.testing.typeCheckErrors
 import scala.util.Try
 
 /** [[LogCapture]] itself: whose lines each capture keeps (two captures on threads of their own, each with its own ids'
@@ -197,13 +197,10 @@ class LogCaptureSpec extends Specification with SerialGroup {
 
   "ScalikeJDBC's statement lines" should {
     "be taken by every thread's capture only, since sql sets the JVM's settings" in {
-      (Typecheck.typecheck("LogCapture.everyThread.sql(1)").isSuccess must beTrue) and
-        (Typecheck.typecheck("LogCapture.onThread.sql(1)").result must beLike { case TypecheckError(m) =>
-          m must contain("sql")
-        }) and
-        (Typecheck.typecheck("LogCapture.ids(accounts = Seq(1L)).sql(1)").result must beLike { case TypecheckError(m) =>
-          m must contain("sql")
-        })
+      (typeCheckErrors("LogCapture.everyThread.sql(1)") must beEmpty) and
+        (typeCheckErrors("LogCapture.onThread.sql(1)").map(_.message).mkString("\n") must contain("sql")) and
+        (typeCheckErrors("LogCapture.ids(accounts = Seq(1L)).sql(1)").map(_.message).mkString("\n") must
+          contain("sql"))
     }
   }
 

@@ -156,7 +156,7 @@ class RoundFrameSpec extends ScopedAppDbSpec {
             Option.when(menu.isEmpty || !menu.forall(carries))(s"${tab.id}: the Order menu's links $menu")
           ).flatten
         }
-        seen.flatten must beEmpty
+        seen.flatten[String] must beEmpty
       }
     }
   }

@@ -207,7 +207,7 @@ class ApiSpec extends ScopedAppDbSpec with ApiRequests {
 
         val updateWithoutId = send(app, Req(PUT, "/api/contests", Some(Json.toJson(w.newContest))), Seq(bearer(token)))
         status(updateWithoutId) === BAD_REQUEST
-        contestNames(w) must not(contain(w.newContest.name))
+        contestNames(w) must not(contain(beEqualTo(w.newContest.name)))
 
         // over the parser's limit (play.http.parser.maxMemoryBuffer, 100 KB): Play answers,
         // through the app's error handler
@@ -350,7 +350,7 @@ class ApiSpec extends ScopedAppDbSpec with ApiRequests {
             csrfToken(app), bearer(token))
         status(withCookie) === FORBIDDEN
         (json(withCookie) \ "error").as[String] === "csrf"
-        contestNames(w) must not(contain(s"${w.name} second"))
+        contestNames(w) must not(contain(beEqualTo(s"${w.name} second")))
 
         // the session cookie, even invalid or empty, makes a Bearer write need the CSRF token
         forall(Seq("not-a-signed-session", "")) { value =>
@@ -359,7 +359,7 @@ class ApiSpec extends ScopedAppDbSpec with ApiRequests {
           status(result) === FORBIDDEN
           (json(result) \ "error").as[String] === "csrf"
         }
-        contestNames(w) must not(contain(s"${w.name} third"))
+        contestNames(w) must not(contain(beEqualTo(s"${w.name} third")))
 
         // another cookie (the theme's) does not
         val withTheme = send(app,

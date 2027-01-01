@@ -5,7 +5,7 @@ import db.scalikejdbc.LegacyPasswordRetirementJdbc
 import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import services.PasswordHasher
 import testkit.{PasswordSignIns, ScopedAppDbSpec, TestData, Unique}
 
@@ -14,7 +14,8 @@ import testkit.{PasswordSignIns, ScopedAppDbSpec, TestData, Unique}
   * the hasher's turns, and those over every stored hash, are in [[LegacyPasswordRetirementSpec]],
   * [[PasswordHasherBusySpec]] and [[PasswordWritePathsSpec]] (the serial group, testing practices §2.7).
   */
-class PasswordStorageSpec extends ScopedAppDbSpec with Mockito with PasswordStorageRequests {
+class PasswordStorageSpec extends ScopedAppDbSpec with IdiomaticMockito with ArgumentMatchersSugar
+    with PasswordStorageRequests {
 
   "signing in with a legacy SHA-1 hash" should {
     "fail with a wrong password and leave the hash as it is" in {

@@ -45,7 +45,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
           (page.select("#topImages_field #topImages").text === "No top N: all matching files") and
           (page.select("#topImages-choose, [formaction*=cut-preview]").size === 0) and
           (page.select(s"#top-n[data-cut-url=$CutList]:not([data-cut-loaded])").size === 1) and
-          (page.select("#round-form").attr("data-csrf-token") must not(beEmpty)) and
+          (page.select("#round-form").attr("data-csrf-token") must not(beEmpty[String])) and
           // without scripts: a line says the list needs them (the form needs scripts anyway)
           (Jsoup.parse(page.select("#top-n noscript").html()).text ===
             "The list of cuts needs JavaScript: turn it on and reload the page.") and

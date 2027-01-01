@@ -45,7 +45,7 @@ object GatlingDbCache {
 
     // Hash the full content of every migration SQL file (sorted by name).
     val migDir = new File("conf/db/migration/default")
-    Option(migDir.listFiles()).getOrElse(Array.empty)
+    Option(migDir.listFiles()).getOrElse(Array.empty[File])
       .filter(_.getName.endsWith(".sql"))
       .sortBy(_.getName)
       .foreach(f => md.update(Files.readAllBytes(f.toPath)))
@@ -134,7 +134,7 @@ object GatlingDbCache {
     println(s"[GatlingDbCache] Saved to $dump (${dump.length() / 1024 / 1024} MB).")
 
     // Remove any stale dump files for old cache keys.
-    Option(cacheDir.listFiles()).getOrElse(Array.empty)
+    Option(cacheDir.listFiles()).getOrElse(Array.empty[File])
       .filter(f => f.getName.startsWith("gatling-") && f.getName.endsWith(".sql.gz") && f != dump)
       .foreach { f => f.delete(); println(s"[GatlingDbCache] Deleted stale cache: ${f.getName}") }
   }

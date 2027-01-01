@@ -41,9 +41,9 @@ class SpecGateSpec extends Specification with SerialGroup {
     val start = new CyclicBarrier(bodies.size)
     val errors = new ConcurrentLinkedQueue[Throwable]
     val threads = bodies.map { body =>
-      val t = new Thread(() =>
-        try { start.await(Timeout, TimeUnit.SECONDS); body() }
-        catch { case e: Throwable => errors.add(e) })
+      val t = new Thread((() =>
+            try { start.await(Timeout, TimeUnit.SECONDS); body() }
+            catch { case e: Throwable => errors.add(e) }): Runnable)
       t.setDaemon(true)
       t.start()
       t
@@ -117,7 +117,7 @@ class SpecGateSpec extends Specification with SerialGroup {
         () => {
           awaited(firstIn)
           waitingAt(gate, 1) // the serial spec waits for the first one
-          val late = new Thread(() => gate.run(serial = false)(order.add("late")))
+          val late = new Thread((() => gate.run(serial = false)(order.add("late"))): Runnable)
           late.start()
           waitingAt(gate, 2) // and the late one behind it, though the gate is only shared now
           release.countDown()
@@ -172,7 +172,7 @@ class SpecGateSpec extends Specification with SerialGroup {
     val fingerprint = framework.fingerprints().collectFirst {
       case f: SubclassFingerprint if !f.isModule => f
     }.getOrElse(throw new AssertionError("specs2 has no fingerprint for a class"))
-    val loader = getClass.getClassLoader
+    val loader = this.getClass.getClassLoader
     val runner = framework.runner(Array(), Array(), loader)
     val tasks = runner.tasks(
       probes.map(p => new TaskDef(p.getName, fingerprint, true, Array[Selector](new SuiteSelector))).toArray)
@@ -260,7 +260,7 @@ class SpecGateSpec extends Specification with SerialGroup {
         def args(): Array[String] = Array()
       }
       val gate = new SpecGate(1)
-      val runner = new GatedFramework.GatedRunner(delegate, getClass.getClassLoader, () => gate, () => throw step)
+      val runner = new GatedFramework.GatedRunner(delegate, this.getClass.getClassLoader, () => gate, () => throw step)
       val thrown = Try(runner.tasks(Array(failing.taskDef())).head.execute((_: Event) => (), Array())).failed.toOption
       (thrown must beSome(beTheSameAs[Throwable](spec))) and (spec.getSuppressed.toSeq must_== Seq(step)) and
         (gate.heldAlone must beFalse)
@@ -291,7 +291,7 @@ class SpecGateSpec extends Specification with SerialGroup {
 
     "tell a spec of the serial group by its class, without initialising it" in {
       import SpecGateProbes._
-      val loader = getClass.getClassLoader
+      val loader = this.getClass.getClassLoader
       (Seq(classOf[SerialOne], classOf[OnBase]).map(c => GatedFramework.isSerial(c.getName, loader)) must_==
         Seq(true, false)) and
         (GatedFramework.isSerial("testkit.NoSuchSpec", loader) must beTrue) and

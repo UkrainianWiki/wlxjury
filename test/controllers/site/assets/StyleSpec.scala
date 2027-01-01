@@ -7,7 +7,7 @@ import modules.{BlockingExecutionContext, StyleCookieFilter}
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import play.api.Application
 import play.api.libs.streams.Accumulator
 import play.api.mvc.{ControllerComponents, EssentialAction, Results}
@@ -34,7 +34,7 @@ import scala.concurrent.Future
   * value). The signed-out pages show the cookie's set, Codex with none; an invitation its contest's.
   * The rules without the router: [[PageStyleSpec]].
   */
-class StyleSpec extends ScopedAppDbSpec with Mockito {
+class StyleSpec extends ScopedAppDbSpec with IdiomaticMockito with ArgumentMatchersSugar {
 
   /** What [[setUp]] built: the contests' ids and the accounts' emails, each the example's own. */
   private final case class World(wlm: Long, wle: Long, photo: Long, seriesPhoto: Long, email: String,

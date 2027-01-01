@@ -19,7 +19,8 @@ class RefusalRecordSpec extends Specification {
   /** Runs `body` on a thread of its own, named `name`; its result, once it ends. */
   private def onThread[T](name: String)(body: => T): () => T = {
     val result = Promise[T]()
-    val thread = new Thread(() => result.complete(Try(body)), name)
+    val run: Runnable = () => result.complete(Try(body))
+    val thread = new Thread(run, name)
     thread.start()
     () => Await.result(result.future, 10.seconds)
   }

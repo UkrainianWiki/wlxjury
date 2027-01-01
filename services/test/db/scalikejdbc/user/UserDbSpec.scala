@@ -8,7 +8,7 @@ import testkit.Unique
 
 class UserDbSpec extends RollbackDbSpec {
   "accounts" should {
-    "create and reload user without contest" in new AutoRollbackDb {
+    "create and reload user without contest" in AutoRollbackDb { implicit session =>
       val email = Unique.email("email")
       val user = User(
         fullname = "fullname",
@@ -30,7 +30,7 @@ class UserDbSpec extends RollbackDbSpec {
       found.map(_.contestId) === Some(None)
     }
 
-    "keep the user's colour mode (V71), none until chosen" in new AutoRollbackDb {
+    "keep the user's colour mode (V71), none until chosen" in AutoRollbackDb { implicit session =>
       val created = TestData.createAccountIn(User("themed", Unique.email("themed"), theme = Some("dark")))
       userDao.findById(created.getId).flatMap(_.theme) === Some("dark")
 
@@ -42,20 +42,21 @@ class UserDbSpec extends RollbackDbSpec {
       userDao.findById(plain.getId).flatMap(_.theme) === Some("light")
     }
 
-    "keep the user's tile loading (V129), created with it or chosen later, none until chosen" in new AutoRollbackDb {
-      val created =
-        TestData.createAccountIn(User("continuous", Unique.email("continuous"), tileLoading = Some("continuous")))
-      userDao.findById(created.getId).flatMap(_.tileLoading) === Some("continuous")
+    "keep the user's tile loading (V129), created with it or chosen later, none until chosen" in AutoRollbackDb {
+      implicit session =>
+        val created =
+          TestData.createAccountIn(User("continuous", Unique.email("continuous"), tileLoading = Some("continuous")))
+        userDao.findById(created.getId).flatMap(_.tileLoading) === Some("continuous")
 
-      val plain = TestData.createAccountIn(User("pages", Unique.email("pages")))
-      userDao.findById(plain.getId).flatMap(_.tileLoading) === None
-      userDao.updateTileLoading(plain.getId, TileLoading.Continuous)
-      userDao.findById(plain.getId).flatMap(_.tileLoading) === Some("continuous")
-      userDao.updateTileLoading(plain.getId, TileLoading.Pages)
-      userDao.findById(plain.getId).flatMap(_.tileLoading) === Some("pages")
+        val plain = TestData.createAccountIn(User("pages", Unique.email("pages")))
+        userDao.findById(plain.getId).flatMap(_.tileLoading) === None
+        userDao.updateTileLoading(plain.getId, TileLoading.Continuous)
+        userDao.findById(plain.getId).flatMap(_.tileLoading) === Some("continuous")
+        userDao.updateTileLoading(plain.getId, TileLoading.Pages)
+        userDao.findById(plain.getId).flatMap(_.tileLoading) === Some("pages")
     }
 
-    "create a contest member, found with the role in that contest only" in new AutoRollbackDb {
+    "create a contest member, found with the role in that contest only" in AutoRollbackDb { implicit session =>
       val Seq(contest, other) = newContests(2).map(_.getId)
       val created =
         TestData.createAccountIn(User("juror", Unique.email("juror"), None, Set("jury"), Some("hash"), Some(contest)))
@@ -71,7 +72,7 @@ class UserDbSpec extends RollbackDbSpec {
       userDao.findInContest(created.getId, 999999) === None
     }
 
-    "make a user created with the root role root, without a membership" in new AutoRollbackDb {
+    "make a user created with the root role root, without a membership" in AutoRollbackDb { implicit session =>
       val contest = newContest()
       val root =
         TestData.createAccountIn(User("root", Unique.email("root"), None, Set(User.ROOT_ROLE), Some("hash"), contest.id))
@@ -79,7 +80,7 @@ class UserDbSpec extends RollbackDbSpec {
       UserContestJdbc.findByUser(root.getId) must beEmpty
     }
 
-    "mark root user" in new AutoRollbackDb {
+    "mark root user" in AutoRollbackDb { implicit session =>
       val root = TestData.createAccountIn(
         User("root", Unique.email("root"), isRoot = true, password = Some("hash"))
       )

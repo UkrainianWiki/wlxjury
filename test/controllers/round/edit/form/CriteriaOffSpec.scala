@@ -360,7 +360,7 @@ class CriteriaOffSpec extends ScopedAppDbSpec with AfterAll {
             status(post(app, email, a.getId, "/admin/criteria", "name" -> name)))
         }
         (answers === Seq((NOT_FOUND, NOT_FOUND), (NOT_FOUND, NOT_FOUND))) and
-          (CriterionJdbc.all().map(_.fallbackName) must not(contain(name)))
+          (CriterionJdbc.all().map(_.fallbackName) must not(contain(beEqualTo(name))))
       }
     }
 

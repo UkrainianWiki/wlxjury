@@ -29,7 +29,7 @@ class SelectionSpec extends RollbackDbSpec {
     selectionDao.findAllBy(sqls.in(selectionDao.defaultAlias.pageId, pages))
 
   "votes" should {
-    "insert selection" in new AutoRollbackDb {
+    "insert selection" in AutoRollbackDb { implicit session =>
       val s = Vote(pageId = Unique.pageIds(1).head, juryId = 20, roundId = 0, rate = 30, id = Some(40))
 
       insertImagesFor(s.pageId)
@@ -42,7 +42,7 @@ class SelectionSpec extends RollbackDbSpec {
       untimed(votesOf(s.pageId)) === Seq(created)
     }
 
-    "batch insert selections" in new AutoRollbackDb {
+    "batch insert selections" in AutoRollbackDb { implicit session =>
       val Seq(p1, p2, p3) = Unique.pageIds(3)
       val s = sameTime(Seq(
         Vote(pageId = p1, juryId = 1, roundId = 0, rate = 10),
@@ -61,21 +61,21 @@ class SelectionSpec extends RollbackDbSpec {
       timed(selections) === Seq(true, true, true)
     }
 
-    "reject a vote row whose image doesn't exist" in new AutoRollbackDb {
+    "reject a vote row whose image doesn't exist" in AutoRollbackDb { implicit session =>
       // no such file: a page id below those Unique gives, which no example inserts
       TestData.insertVote(pageId = 404, rate = 0, juryId = 10, roundId = 1) must throwA[SQLException].like {
         case e => e.getMessage must contain("vote_page_id_fk")
       }
     }
 
-    "reject a duplicate selection for the same image, juror and round" in new AutoRollbackDb {
+    "reject a duplicate selection for the same image, juror and round" in AutoRollbackDb { implicit session =>
       val pageId = Unique.pageIds(1).head
       insertImagesFor(pageId)
       TestData.insertVote(pageId = pageId, rate = 0, juryId = 10, roundId = 1)
       TestData.insertVote(pageId = pageId, rate = 1, juryId = 10, roundId = 1) must throwA[Exception]
     }
 
-    "rate selections" in new AutoRollbackDb {
+    "rate selections" in AutoRollbackDb { implicit session =>
       val Seq(p1, p2) = Unique.pageIds(2)
       val s = sameTime(Seq(
         Vote(pageId = p1, roundId = 20, juryId = 10),
@@ -101,7 +101,7 @@ class SelectionSpec extends RollbackDbSpec {
       noIds(sameTime(votesOf(p1, p2))) === s
     }
 
-    "persist and read back monumentId via create" in new AutoRollbackDb {
+    "persist and read back monumentId via create" in AutoRollbackDb { implicit session =>
       val pageId = Unique.pageIds(1).head
       insertImagesFor(pageId)
       val created = TestData.insertVote(
@@ -113,7 +113,7 @@ class SelectionSpec extends RollbackDbSpec {
       selectionDao.findById(id).map(_.monumentId) === Some(Some("13-220"))
     }
 
-    "persist None monumentId via create" in new AutoRollbackDb {
+    "persist None monumentId via create" in AutoRollbackDb { implicit session =>
       val pageId = Unique.pageIds(1).head
       insertImagesFor(pageId)
       val created = TestData.insertVote(
@@ -124,7 +124,7 @@ class SelectionSpec extends RollbackDbSpec {
       selectionDao.findById(id).map(_.monumentId) === Some(None)
     }
 
-    "batchInsert preserves monumentId per row" in new AutoRollbackDb {
+    "batchInsert preserves monumentId per row" in AutoRollbackDb { implicit session =>
       val Seq(p1, p2, p3) = Unique.pageIds(3)
       val selections = Seq(
         Vote(pageId = p1, juryId = 1L, roundId = 1L, rate = 1, monumentId = Some("13-001")),

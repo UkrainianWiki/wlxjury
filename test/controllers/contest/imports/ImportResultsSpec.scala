@@ -30,7 +30,7 @@ class ImportResultsSpec extends Specification {
       val many = (1 to ImportResults.MaxProblems + 3).map(i =>
         UserController.ImportProblem(i, User("", s"p$i@example.com"), Some("abcd1234")))
       val key = ImportResults.put(1L, 10L, result.copy(problems = many), now = 0L)
-      ImportResults.take(key, 1L, 10L, now = 1L) must beSome.like { case r =>
+      ImportResults.take(key, 1L, 10L, now = 1L) must beSome[ImportResults.Result].like { case r =>
         (r.problems.size === ImportResults.MaxProblems) and (r.problems.last.line === ImportResults.MaxProblems) and
           (r.notListed === 3)
       }

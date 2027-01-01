@@ -76,7 +76,7 @@ class LinkPageProvidersSpec extends ScopedAppDbSpec with FakeOAuth {
     val page = parsed(result)
     val session = after(result)
     val nonce = session.get(OAuthController.AcceptNonceKey).getOrElse("")
-    (nonce must not(beEmpty)) and
+    (nonce must not(beEmpty[String])) and
       (session.get(OAuthController.OfferedLink) === Some(AccountTokenService.hash(token))) and
       (buttons(page) === Map(
         "Sign in with Google" -> s"/oauth/google/accept?n=$nonce",

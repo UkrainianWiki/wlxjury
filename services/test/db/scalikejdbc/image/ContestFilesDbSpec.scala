@@ -55,7 +55,7 @@ class ContestFilesDbSpec extends ScopedRollbackDbSpec {
 
   "a category's files" should {
 
-    "be paged in page id order, all or in a region" in new AutoRollbackDb {
+    "be paged in page id order, all or in a region" in AutoRollbackDb { implicit session =>
       val f = categoryFixture()
       val category = FileList.Category(f.categoryId, deletedOnly = false)
 
@@ -70,7 +70,7 @@ class ContestFilesDbSpec extends ScopedRollbackDbSpec {
       ImageJdbc.listFiles(category, Some("07"), 2, 0).map(_.deletedAt.isDefined) === Seq(false, true)
     }
 
-    "count their regions, those without a monument id left out" in new AutoRollbackDb {
+    "count their regions, those without a monument id left out" in AutoRollbackDb { implicit session =>
       val f = categoryFixture()
       val categoryId = f.categoryId
 
@@ -79,28 +79,30 @@ class ContestFilesDbSpec extends ScopedRollbackDbSpec {
       ImageJdbc.regionCounts(FileList.Category(categoryId, deletedOnly = true)) === Map("07" -> 2, "14" -> 1)
     }
 
-    "count all their regions with those without a monument id, as many as the category's files" in new AutoRollbackDb {
-      val f = categoryFixture()
-      val categoryId = f.categoryId
+    "count all their regions with those without a monument id, as many as the category's files" in AutoRollbackDb {
+      implicit session =>
+        val f = categoryFixture()
+        val categoryId = f.categoryId
 
-      val counts = ImageJdbc.categoryRegionCounts(categoryId)
-      counts === RegionCountCache.Counts(Map("07" -> 5, "14" -> 5, "123" -> 1), noRegion = 1)
-      counts.total === 12
-      ImageJdbc.categoryDeletedCount(categoryId) === 3
+        val counts = ImageJdbc.categoryRegionCounts(categoryId)
+        counts === RegionCountCache.Counts(Map("07" -> 5, "14" -> 5, "123" -> 1), noRegion = 1)
+        counts.total === 12
+        ImageJdbc.categoryDeletedCount(categoryId) === 3
     }
 
-    "be only those deleted on Commons, the latest deleted first, all or in a region" in new AutoRollbackDb {
-      val f = categoryFixture()
-      val deleted = FileList.Category(f.categoryId, deletedOnly = true)
+    "be only those deleted on Commons, the latest deleted first, all or in a region" in AutoRollbackDb {
+      implicit session =>
+        val f = categoryFixture()
+        val deleted = FileList.Category(f.categoryId, deletedOnly = true)
 
-      ids(ImageJdbc.listFiles(deleted, None, 10, 0)) === Seq(f.p(3), f.p(5), f.p(2))
-      ids(ImageJdbc.listFiles(deleted, None, 2, 1)) === Seq(f.p(5), f.p(2))
-      ids(ImageJdbc.listFiles(deleted, Some("07"), 10, 0)) === Seq(f.p(3), f.p(5))
-      ids(ImageJdbc.listFiles(deleted, Some("14"), 10, 0)) === Seq(f.p(2))
-      ImageJdbc.listFiles(deleted, None, 10, 0).forall(_.deletedAt.isDefined) must beTrue
+        ids(ImageJdbc.listFiles(deleted, None, 10, 0)) === Seq(f.p(3), f.p(5), f.p(2))
+        ids(ImageJdbc.listFiles(deleted, None, 2, 1)) === Seq(f.p(5), f.p(2))
+        ids(ImageJdbc.listFiles(deleted, Some("07"), 10, 0)) === Seq(f.p(3), f.p(5))
+        ids(ImageJdbc.listFiles(deleted, Some("14"), 10, 0)) === Seq(f.p(2))
+        ImageJdbc.listFiles(deleted, None, 10, 0).forall(_.deletedAt.isDefined) must beTrue
     }
 
-    "place a file in the list, as it is paged" in new AutoRollbackDb {
+    "place a file in the list, as it is paged" in AutoRollbackDb { implicit session =>
       val f = categoryFixture()
       val categoryId = f.categoryId
       val all = FileList.Category(categoryId, deletedOnly = false)
@@ -117,7 +119,7 @@ class ContestFilesDbSpec extends ScopedRollbackDbSpec {
       ImageJdbc.fileRank(deleted, Some("14"), f.p(2)) === 0
     }
 
-    "be paged, counted and placed of a country: in its country category too" in new AutoRollbackDb {
+    "be paged, counted and placed of a country: in its country category too" in AutoRollbackDb { implicit session =>
       val f = categoryFixture()
       val categoryId = f.categoryId
       val prefix = "Category:Images from Wiki Loves Earth 2026 in "
@@ -143,27 +145,30 @@ class ContestFilesDbSpec extends ScopedRollbackDbSpec {
       ImageJdbc.categoryDeletedCount(categoryId) === 3
     }
 
-    "list a file's links to the country categories of both prefixes, never taking it out of one" in new AutoRollbackDb {
-      val f = categoryFixture()
-      val categoryId = f.categoryId
-      val prefixes = Seq("Category:Images from Wiki Loves Earth 2026 in ", "Category:Wiki Loves Earth 2026 in ")
-      // a Serbian contest's source category, named after the country's
-      val detailTitle = Unique.name(prefixes.head + "Serbia - detail")
-      val detail = sql"INSERT INTO category (title) VALUES ($detailTitle)".updateAndReturnGeneratedKey()
-      sql"INSERT INTO category_members (category_id, page_id) VALUES ($detail, ${f.p(1)}), ($detail, ${f.p(2)})".update()
-      // the country categories' titles are keys (category.title): the example's own
-      val (serbia, tanzania) = (prefixes.head + Unique.name("Serbia"), prefixes(1) + Unique.name("Tanzania"))
-      CategoryLinkJdbc.addCountries(Seq(f.p(1) -> serbia, f.p(3) -> tanzania))
+    "list a file's links to the country categories of both prefixes, never taking it out of one" in AutoRollbackDb {
+      implicit session =>
+        val f = categoryFixture()
+        val categoryId = f.categoryId
+        val prefixes = Seq("Category:Images from Wiki Loves Earth 2026 in ", "Category:Wiki Loves Earth 2026 in ")
+        // a Serbian contest's source category, named after the country's
+        val detailTitle = Unique.name(prefixes.head + "Serbia - detail")
+        val detail = sql"INSERT INTO category (title) VALUES ($detailTitle)".updateAndReturnGeneratedKey()
+        sql"INSERT INTO category_members (category_id, page_id) VALUES ($detail, ${f.p(1)}), ($detail, ${f.p(2)})".update()
+        // the country categories' titles are keys (category.title): the example's own
+        val (serbia, tanzania) = (prefixes.head + Unique.name("Serbia"), prefixes(1) + Unique.name("Tanzania"))
+        CategoryLinkJdbc.addCountries(Seq(f.p(1) -> serbia, f.p(3) -> tanzania))
 
-      ImageJdbc.categoryCountryLinks(categoryId, prefixes).map { case (pageId, _, title) => pageId -> title }.sorted ===
-        Seq(f.p(1) -> serbia, f.p(1) -> detailTitle, f.p(2) -> detailTitle, f.p(3) -> tanzania).sorted
-      // the Serbian contest keeps its files
-      sql"SELECT COUNT(*) FROM category_members WHERE category_id = $detail".map(_.int(1)).single() === Some(2)
-      sql"SELECT COUNT(*) FROM category_members WHERE category_id = $categoryId".map(_.int(1)).single() === Some(12)
+        ImageJdbc.categoryCountryLinks(categoryId, prefixes).map { case (pageId, _, title) =>
+          pageId -> title
+        }.sorted ===
+          Seq(f.p(1) -> serbia, f.p(1) -> detailTitle, f.p(2) -> detailTitle, f.p(3) -> tanzania).sorted
+        // the Serbian contest keeps its files
+        sql"SELECT COUNT(*) FROM category_members WHERE category_id = $detail".map(_.int(1)).single() === Some(2)
+        sql"SELECT COUNT(*) FROM category_members WHERE category_id = $categoryId".map(_.int(1)).single() === Some(12)
     }
 
     "be read from the indexes alone in a region: the category's and images' (page_id, monument_id)" in
-      new AutoRollbackDb {
+      AutoRollbackDb { implicit session =>
         val f = categoryFixture()
         val categoryId = f.categoryId
         // the plan of the region page's and counts' member scan (ImageJdbc.categoryMembers)
@@ -182,7 +187,7 @@ class ContestFilesDbSpec extends ScopedRollbackDbSpec {
 
   "a round's files deleted on Commons" should {
 
-    "be listed, counted by region and placed, in a region or all" in new AutoRollbackDb {
+    "be listed, counted by region and placed, in a region or all" in AutoRollbackDb { implicit session =>
       val f = categoryFixture()
       implicit val contest: ContestJury = newContest()
       val juror = TestData.createAccountIn(contestUser(1))

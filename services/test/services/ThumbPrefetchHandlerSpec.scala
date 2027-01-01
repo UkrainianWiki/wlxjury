@@ -225,7 +225,8 @@ class ThumbPrefetchHandlerSpec extends ScopedDbSpec with FakeWikimedia with Afte
       val cache = new LocalImageCacheService(thumbsConfig(), system)
       val (round, Seq(file), Seq(juror)) = roundOf(ThumbSizes.Legacy, Seq("New_flipped"), 1)
       give(round, juror, file)
-      val scheduler = `inline`(new ThumbSwitchHandler(cache, 2, 30.seconds), new ThumbPrefetchHandler(cache, 2, 30.seconds))
+      val scheduler =
+        `inline`(new ThumbSwitchHandler(cache, 2, 30.seconds), new ThumbPrefetchHandler(cache, 2, 30.seconds))
       def prefetches = PoolTxRunner.read { implicit s =>
         JobJdbc.ofContest(round.contestId, Seq(ThumbPrefetchHandler.Kind), 10)
       }

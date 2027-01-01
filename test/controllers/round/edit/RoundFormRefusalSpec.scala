@@ -361,7 +361,7 @@ class RoundFormRefusalSpec extends ScopedAppDbSpec with RoundPhaseFixtures with 
         def dropped(lines: Seq[String]) = lines.filter(_.startsWith("resubmit_dropped "))
         (firstFlash must beSome(
           "Round “Final” is saved. Step 2 of 3: its matching files are being found. Check them, then choose jurors.")) and
-          (draftKey must not(beEmpty)) and (draftKey must not(contain(t))) and
+          (draftKey must not(beEmpty[String])) and (draftKey must not(contain(t))) and
           (flash(first).get(RoundFormDraft.Saved) must beSome(draftKey)) and
           (status(again) === SEE_OTHER) and (redirectLocation(again) must beSome(edit)) and
           (flash(again).get("success") must beSome("Round “Final” is saved. You can change its settings here.")) and
@@ -407,7 +407,7 @@ class RoundFormRefusalSpec extends ScopedAppDbSpec with RoundPhaseFixtures with 
         val otherContest = c.other.getId
         val page = get(app, c.otherAdmin.email, s"/admin/rounds/new?contestId=$otherContest&submitToken=$t")
         val shownToken = doc(page).select("input[name=submitToken]").attr("value")
-        (status(page) === OK) and (shownToken must not(beEmpty)) and (shownToken !== t)
+        (status(page) === OK) and (shownToken must not(beEmpty[String])) and (shownToken !== t)
       }
     }
 
@@ -495,7 +495,7 @@ class RoundFormRefusalSpec extends ScopedAppDbSpec with RoundPhaseFixtures with 
         (redirectLocation(saved) must beSome(s"/admin/rounds/${round.getId}/files")) and
           (onReview === "Round “Final” is saved. Step 2 of 3: its matching files are being found. Check them, then choose jurors.") and
           (onReview must not(contain("created"))) and (onReview must not(contain("ready"))) and
-          (draftKey must not(beEmpty)) and
+          (draftKey must not(beEmpty[String])) and
           (review.select("[data-round-draft-saved]").attr("data-round-draft-saved") === draftKey) and
           (review.select("script[src$=round-form-draft.js]").size === 1)
       }
@@ -512,7 +512,7 @@ class RoundFormRefusalSpec extends ScopedAppDbSpec with RoundPhaseFixtures with 
         (status(saved) === SEE_OTHER) and (flash(saved).get("success") must beSome("Round “Renamed” is saved.")) and
           (formPage.select("#round-form-reset").attr("data-reset-url") ===
             s"/admin/rounds/${round.getId}/rules") and
-          (draftKey must not(beEmpty)) and (flash(saved).get(RoundFormDraft.Saved) must beSome(draftKey))
+          (draftKey must not(beEmpty[String])) and (flash(saved).get(RoundFormDraft.Saved) must beSome(draftKey))
       }
     }
   }

@@ -32,7 +32,7 @@ class CurrentDatabaseColumnsSpec extends DbSpec with SerialGroup {
         // database's tables (its grants), an account whose grants reach the other database would see both
         val read = Using.resource(DriverManager.getConnection(SharedTestDb.jdbcUrl, "root", SharedTestDb.password))(c =>
           DB(c).getColumnNames("round"))
-        (read must contain("contest_id")) and (read must not(contain("other_database_column")))
+        (read must contain("contest_id")) and (read must not(contain(beEqualTo("other_database_column"))))
       } finally asRoot(s"DROP DATABASE IF EXISTS $other")
     }
   }

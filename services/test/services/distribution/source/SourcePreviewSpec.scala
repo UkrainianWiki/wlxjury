@@ -431,7 +431,7 @@ class SourcePreviewSpec extends ScopedDbSpec {
           (afterSettings === Seq(SourcePreview.Stale.Settings, SourcePreview.Stale.Fill)) and
           (afterNewer must contain(SourcePreview.Stale.Newer)) and
           (stale(newer) must contain(SourcePreview.Stale.NotDistributed)) and
-          (stale(newer) must not(contain(SourcePreview.Stale.Newer)))
+          (stale(newer) must not(contain(beEqualTo(SourcePreview.Stale.Newer))))
       }
   }
 

@@ -54,7 +54,7 @@ class GalleryByRateViewSpec extends AppSpec {
     forall(boxes) { box =>
       box.parent().hasClass("wlx-tiles") must beTrue
       box.select("div.rank-line").size() === 1
-      box.select("div.rank-line b").text() must not(beEmpty)
+      box.select("div.rank-line b").text() must not(beEmpty[String])
     }
     // each file's rank, a range for files that tie
     doc.select("div.rank-line b").asScala.map(_.text) === Seq("4.", "3.", "1-2.", "1-2.")
@@ -288,7 +288,7 @@ class GalleryByRateViewSpec extends AppSpec {
       list.attr("data-stars-half") === "false"
       // the texts by key (stub messages; their values in all four files: MessagesCompletenessSpec)
       list.attr("data-changed-title") === "byrate.changed.title"
-      list.attr("data-csrf-token") must not(beEmpty)
+      list.attr("data-csrf-token") must not(beEmpty[String])
       list.attr("data-vote-closed") === "vote.error.closed"
       // each file's static stars (shown until the script replaces them) in a holder with its vote
       val holders = doc.select(Holders).asScala

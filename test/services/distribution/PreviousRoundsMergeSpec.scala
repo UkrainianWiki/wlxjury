@@ -119,7 +119,7 @@ class PreviousRoundsMergeSpec extends ScopedDbSpec {
         .errors.map(_.message)
       (errors(five, ten) must contain("error.previous.rounds.mixed.type")) and
         (errors(five, fiveCriteria) must contain("error.previous.rounds.mixed.type")) and
-        (errors(five, fiveToo) must not(contain("error.previous.rounds.mixed.type")))
+        (errors(five, fiveToo) must not(contain(beEqualTo("error.previous.rounds.mixed.type"))))
     }
 
     "be refused by both distribution paths" in {

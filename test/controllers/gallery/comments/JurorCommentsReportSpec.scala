@@ -395,7 +395,7 @@ class JurorCommentsReportSpec extends ScopedAppDbSpec {
             (contentAsString(html) must not(contain("one by org"))) and
             (status(json) aka p must_== FORBIDDEN) and
             ((Json.parse(contentAsString(json)) \ "error").as[String] must_== "forbidden") and
-            ((Json.parse(contentAsString(json)) \ "reference").as[String] must not(beEmpty)) and
+            ((Json.parse(contentAsString(json)) \ "reference").as[String] must not(beEmpty[String])) and
             (session(json).get(Secured.CurrentContestId) must beNone) and
             (status(fetch) must_== FORBIDDEN) and
             (contentType(fetch) must beSome("application/json"))

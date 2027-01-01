@@ -135,8 +135,8 @@ class GroupedListSpec extends ScopedDbSpec {
     val n = l.count()
     val pages = (1 to (n + 2) / 3 + 1).map(p => l.files(Pager(p, n, 3)).map(f => seed.n(f.pageId)))
     require(pages.last.isEmpty, s"a page past the end: ${pages.last}")
-    require(pages.flatten.size == n, s"${pages.flatten.size} files, counted $n")
-    pages.flatten
+    require(pages.flatten[Long].size == n, s"${pages.flatten[Long].size} files, counted $n")
+    pages.flatten[Long]
   }
 
   private def byRate(round: Round, region: Option[String] = None, filter: VoteFilter = VoteFilter.All,

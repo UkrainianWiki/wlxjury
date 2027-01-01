@@ -101,7 +101,7 @@ class LargeViewUrlsSpec extends Specification {
       forms must haveSize(1)
       forms.head.attr("method") must_== "post"
       forms.head.hasAttr("action") must beFalse
-      forms.head.select("input[type=hidden][name=csrfToken]").attr("value") must not(beEmpty)
+      forms.head.select("input[type=hidden][name=csrfToken]").attr("value") must not(beEmpty[String])
     }
 
   private val indices = Seq(0, middle, fileCount - 1)

@@ -151,7 +151,8 @@ class RoundSourceReasonsSpec extends ScopedAppDbSpec {
         "found",
         Some(RoundSourceSnapshot.File(1L, "File:A.jpg", disposition, Image(1L, "File:A.jpg"), localDifferent = false,
           reason)))
-      val counts = Map(("ineligible", Some("coi")) -> 2, ("ineligible", Some("mpx")) -> 3, ("ineligible", None) -> 1,
+      val counts = Map[(String, Option[String]), Int](("ineligible", Some("coi")) -> 2, ("ineligible", Some("mpx")) -> 3,
+        ("ineligible", None) -> 1,
         ("deleted", None) -> 1)
       (line(Some("coi")).statusKeyFor(showCoi = false) === "round.source.status.ineligible") and
         (line(Some("coi")).statusKeyFor(showCoi = true) === "round.source.status.ineligible.coi") and

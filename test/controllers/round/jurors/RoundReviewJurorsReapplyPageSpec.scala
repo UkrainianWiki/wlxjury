@@ -389,9 +389,10 @@ class RoundReviewJurorsReapplyPageSpec extends ScopedAppDbSpec {
         // alone)
         TestData.rateVote(givenCtx.file(1), givenJurors.head.getId, givenRound.getId, 1)
         val votedPage = page(givenRound)(givenCtx)
-        val votedFlash = flash(post(app, givenCtx.cast.email("admin"), distribute(givenRound.getId), "voteType" -> "rated",
-          "maxRate" -> "7")(givenCtx))
-          .get("error")
+        val votedFlash =
+          flash(post(app, givenCtx.cast.email("admin"), distribute(givenRound.getId), "voteType" -> "rated",
+            "maxRate" -> "7")(givenCtx))
+            .get("error")
         (takenPage.select("#voteType_help").text === taken) and
           (takenFlash must beSome(s"$taken Nothing was saved.")) and
           (takenRates === round.rates) and

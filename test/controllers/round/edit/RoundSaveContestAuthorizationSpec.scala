@@ -181,7 +181,7 @@ class RoundSaveContestAuthorizationSpec extends ScopedAppDbSpec with RoundPhaseF
         forall(seen) { case (role, inA, inB, switchedFromB, savedInA, savedInB) =>
           ((role -> inB) === (role -> inA)) and
             (inA must contain(Some(RoundRulesPage.Name) -> "303 to /admin/rounds/{id}/rules")) and
-            (inB.map(_._2) must not(contain("403"))) and
+            (inB.map(_._2) must not(contain(beEqualTo("403")))) and
             ((role -> switchedFromB) === (role -> false)) and (savedInA must beTrue) and ((role -> savedInB) === (role -> true))
         } and (invariants(a, b) must beEmpty)
       }
@@ -399,7 +399,8 @@ class RoundSaveContestAuthorizationSpec extends ScopedAppDbSpec with RoundPhaseF
           fields <- Seq(name, setUp, setUp.filterNot(_._1 == "reapply"), newOne)
         } yield answer(save(app, Who("series organizer", Some(series.email), Some(current)), renamed(fields, "Intruder")))
         (answers === Seq.fill(8)("403")) and
-          (Seq(open, ready).flatMap(r => Round.findById(r.getId).flatMap(_.name)) must not(contain("Intruder"))) and
+          (Seq(open, ready).flatMap(r => Round.findById(r.getId).flatMap(_.name)) must not(
+            contain(beEqualTo("Intruder")))) and
           (Round.findByContest(a.id).size === rounds) and (invariants(a, b) must beEmpty)
       }
     }

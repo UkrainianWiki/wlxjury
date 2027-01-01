@@ -750,7 +750,7 @@ class RoundSourceApplySpec extends ScopedAppDbSpec {
           val newer = SourcePreview.latestPreview(r).get
           (fields must contain("sourceMode" -> "list")) and (fields must contain(
             RoundSourcePreviewController.AgainPreviewField -> pv.toString)) and
-            (fields.map(_._1) must not(contain("sourceFileList"))) and
+            (fields.map(_._1) must not(contain(beEqualTo("sourceFileList")))) and
             (fields.map(f => f._1.length + f._2.length).sum must be_<(2000)) and
             (code === SEE_OTHER) and (newer.id must be_>(pv)) and
             (RoundSourceSnapshot.proposedOf(newer.id).map(RoundSourceSnapshot.versionInput) must beSome(long))

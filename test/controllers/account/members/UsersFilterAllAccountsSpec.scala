@@ -46,7 +46,7 @@ class UsersFilterAllAccountsSpec extends AppDbSpec with SerialGroup with CleanTa
         // in the navbar's filter group; the contest grid gone, the duplicates report kept
         doc.select(Menus.map(m => s"ul.wlx-nav-filters #$m").mkString(", ")).size === 4
         doc.select("a[href^=/contests?]").size === 0
-        doc.select("a.duplicates-link").attr("href") must not(beEmpty)
+        doc.select("a.duplicates-link").attr("href") must not(beEmpty[String])
         doc.select("#users-filter-none").size === 0
         // the defaults stay implicit; a link lists what its count says
         href(doc, "users-year-menu", "All years") === Page

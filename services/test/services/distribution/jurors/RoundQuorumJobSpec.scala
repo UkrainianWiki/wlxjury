@@ -336,7 +336,7 @@ class RoundQuorumJobSpec extends ScopedDbSpec with RoundQuorumJobFixture {
       val cancelled = idle.cancel(job.id).get
       (cancelled.status === JobStatus.Cancelled) and (busy must beAnInstanceOf[RoundRebalanceService.Busy]) and
         (perPage(r) === before) and (distribution(r) === 2) and (flags(r) === (true -> 0)) and
-        (changes(r).map(_._2).flatten must not(contain(RoundRebalanceHandler.Action.Quorum)))
+        (changes(r).map(_._2).flatten must not(contain(beEqualTo(RoundRebalanceHandler.Action.Quorum))))
     }
 
     "refuse other changes while half applied; refuse Retry once the round is finished; root abandons it" in {

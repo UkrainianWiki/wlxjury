@@ -5,7 +5,7 @@ import db.scalikejdbc.User
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PasswordUse, PoolTxRunner, UserIdentity, UserIdentityJdbc}
 import modules.SignInExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import play.api.Configuration
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
@@ -24,7 +24,8 @@ import scala.concurrent.Future
   * too many sign-ins are in flight: a 503 that changes nothing, and the work that hashes nothing not held up. The
   * turns are the JVM's ([[services.PasswordHasher.default]]).
   */
-class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorageRequests with SerialGroup {
+class PasswordHasherBusySpec extends AppDbSpec with IdiomaticMockito with ArgumentMatchersSugar
+    with PasswordStorageRequests with SerialGroup {
   override protected def serialReason: String =
     "takes every turn of the JVM's password hasher on threads of its own: another spec's sign-in beside it would be refused"
 

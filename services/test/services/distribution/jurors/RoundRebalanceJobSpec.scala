@@ -530,7 +530,7 @@ class RoundRebalanceJobSpec extends ScopedDbSpec with RoundRebalanceJobFixture {
       val (round, js, y, admin, _) = setUpN(20, 1, jurors = 2)
       val r = round.getId
       val quota = RoundRebalanceHandler.quotas(0, unrated(r, js.map(_.getId)).toSeq)
-      val h = new TestRebalance(chunkRows = 3) {
+      val h: TestRebalance = new TestRebalance(chunkRows = 3) {
         val moves = new AtomicInteger()
         override protected def afterMove(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
           // the second move: another juror's row of one of its files, written in the step
@@ -609,7 +609,7 @@ class RoundRebalanceJobSpec extends ScopedDbSpec with RoundRebalanceJobFixture {
     "keep started on Cancel a juror given files before a failed count check and its Retry" in {
       val (round, js, y, admin, _) = setUpN(20, 1, jurors = 2)
       val r = round.getId
-      val h = new MoveHooks(chunkRows = 100) {
+      val h: MoveHooks = new MoveHooks(chunkRows = 100) {
         @volatile var deleteAfter = true
         override def step(job: Job, ctx: StepContext): StepResult = {
           val before = moves.get
@@ -794,7 +794,7 @@ class RoundRebalanceJobSpec extends ScopedDbSpec with RoundRebalanceJobFixture {
       val donors = js.map(_.getId)
       val before = unrated(r, donors)
       val split = RoundRebalanceHandler.addSplit(0, donors.map(d => d -> before.getOrElse(d, 0L)), 5)
-      val h = new TestRebalance(chunkRows = 2) {
+      val h: TestRebalance = new TestRebalance(chunkRows = 2) {
         val takes = new AtomicInteger()
         override protected def afterTakeWaiting(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
           // the second: another juror's row of one of its files, written in the step
@@ -817,7 +817,7 @@ class RoundRebalanceJobSpec extends ScopedDbSpec with RoundRebalanceJobFixture {
     "fail its count check on a new violation of the round's invariants, releasing the round" in {
       val (round, js, y, admin, _) = setUpN(20, 1, jurors = 2)
       val r = round.getId
-      val h = new TestRebalance(chunkRows = 100) {
+      val h: TestRebalance = new TestRebalance(chunkRows = 100) {
         override protected def afterMove(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
           // a file with votes marked deleted (invariant 3) in the step: not the job's to leave
           sql"""UPDATE round_image SET status = 'deleted' WHERE round_id = $roundId

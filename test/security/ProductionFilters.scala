@@ -78,9 +78,9 @@ object ProductionFilters {
     // what the app's singletons keep of Wikimedia's answers, forgotten for an example's keys as its fakes start
     // and end, as the shared app's
     SharedWikimedia.registry.forgettingWith(forgetting => SharedPlayApp.forgetAnswers(app, forgetting))
-    Runtime.getRuntime.addShutdownHook(new Thread(() => {
-      Try(Await.result(app.stop(), Duration(30, "seconds")))
-    }))
+    Runtime.getRuntime.addShutdownHook(new Thread((() => {
+          Try(Await.result(app.stop(), Duration(30, "seconds")))
+        }): Runnable))
     app
   }
 

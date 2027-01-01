@@ -125,7 +125,7 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
         val waitingAfter = cache.downloadGate.waiting
         wikimedia.releaseOldest()
         (failed must beAnInstanceOf[DownloadGate.WaitedTooLong]) and (waitingAfter === 0) and
-          (wikimedia.asked(name(behind)) must beFalse) and (Await.result(first, 10.seconds) must not(beEmpty))
+          (wikimedia.asked(name(behind)) must beFalse) and (Await.result(first, 10.seconds) must not(beEmpty[Array[Byte]]))
       }
 
     "ask nothing for a fill stopped while its download waited for the gate" in withWikimedia() { wikimedia =>
@@ -171,7 +171,7 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
       val bytes = Await.result(served, 10.seconds)
       (started must beTrue) and (returnedFirst.get must beTrue) and
         (decodedOn.get.getName must startWith(LocalImageCacheService.DecodeThreadPrefix)) and
-        (bytes must not(beEmpty)) and (wikimedia.arrived.asScala must beEmpty)
+        (bytes must not(beEmpty[Array[Byte]])) and (wikimedia.arrived.asScala must beEmpty)
     }
 
     "hold at most the decode pool's size of decoded sources at once, each decoded and scaled in one task" in
@@ -236,7 +236,7 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
         val waiting = !second.isCompleted
         writes.countDown()
         val (one, two) = (Await.result(first, 10.seconds), Await.result(second, 10.seconds))
-        (one must not(beEmpty)) and (waiting must beTrue) and (two must not(beEmpty)) and
+        (one must not(beEmpty[Array[Byte]])) and (waiting must beTrue) and (two must not(beEmpty[Array[Byte]])) and
           (wikimedia.arrived.size === 1) and (cache.fileIfCached(image, wide) must beSome)
       }
 
@@ -258,7 +258,7 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
         wikimedia.releaseOldest()
         val bytes = Await.result(answer.get, 10.seconds)
         Await.result(cache.writesSettled(image, Seq(250, 330, 500)), 10.seconds)
-        (bytes must not(beEmpty)) and (wikimedia.arrived.asScala.head must contain("/500px-")) and
+        (bytes must not(beEmpty[Array[Byte]])) and (wikimedia.arrived.asScala.head must contain("/500px-")) and
           (atSourceWrite.get must beSome((false, true))) and (cache.fileIfCached(image, 500) must beSome)
       }
 
@@ -277,7 +277,8 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
         try waitFor("both sharers answered while the source's write is held")(first.isCompleted && second.isCompleted)
         finally sourceWrite.countDown()
         Await.result(cache.writesSettled(image, Seq(250, 330, 500)), 10.seconds)
-        (Await.result(first, 10.seconds) must not(beEmpty)) and (Await.result(second, 10.seconds) must not(beEmpty)) and
+        (Await.result(first, 10.seconds) must not(beEmpty[Array[Byte]])) and (Await.result(second, 10.seconds) must not(
+          beEmpty[Array[Byte]])) and
           (wikimedia.arrived.size === 1) and (cache.fileIfCached(image, 500) must beSome)
       }
 
@@ -301,7 +302,8 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
         wikimedia.releaseOldest()
         val two = Await.result(second, 10.seconds)
         Await.result(cache.writesSettled(image, Seq(500)), 10.seconds)
-        (one must not(beEmpty)) and (two must not(beEmpty)) and (cache.fileIfCached(image, 500) must beSome)
+        (one must not(beEmpty[Array[Byte]])) and (two must not(beEmpty[Array[Byte]])) and (cache.fileIfCached(image,
+          500) must beSome)
       }
 
     "let go of the claims a cascade has taken when it throws, so that no miss waits for their writes" in
@@ -343,7 +345,7 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
             wikimedia.releaseOldest()
             Await.result(second, 10.seconds)
           } finally stuck.countDown()
-        (one must not(beEmpty)) and (two must not(beEmpty)) and (wikimedia.arrived.size === 2)
+        (one must not(beEmpty[Array[Byte]])) and (two must not(beEmpty[Array[Byte]])) and (wikimedia.arrived.size === 2)
       }
 
     "scale a sharer on the decode pool whatever thread registers it, inline on the pool's own threads" in
@@ -403,8 +405,9 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
         release.countDown()
         wikimedia.releaseOldest()
         (failed must beAnInstanceOf[DownloadGate.WaitedTooLong]) and (stillDecoding must beTrue) and
-          (wikimedia.asked(name(behind)) must beFalse) and (Await.result(first, 10.seconds) must not(beEmpty)) and
-          (Await.result(fromCache, 10.seconds) must not(beEmpty))
+          (wikimedia.asked(name(behind)) must beFalse) and (Await.result(first, 10.seconds) must not(
+            beEmpty[Array[Byte]])) and
+          (Await.result(fromCache, 10.seconds) must not(beEmpty[Array[Byte]]))
       }
   }
 }

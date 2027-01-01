@@ -108,13 +108,14 @@ class RoundQuorumJobLockSpec extends DbSpec with RoundQuorumJobFixture with Seri
       def run(rateBoth: Boolean) = {
         val (round, js, admin, file) = setUp(3, 2, jurors = 2)
         val r = round.getId
-        val h = new LockHooks(chunkRows = 10) {
+        class FirstStep extends LockHooks(chunkRows = 10) {
           @volatile var first: Option[() => Unit] = None
           override def step(job: Job, ctx: StepContext): StepResult = {
             first.foreach { f => first = None; AnotherRequest(f()) }
             super.step(job, ctx)
           }
         }
+        val h = new FirstStep
         h.first = Some(() => {
           TestData.rateVote(file(2), js.head.getId, r, 1)
           if (rateBoth) TestData.rateVote(file(2), js(1).getId, r, -1)

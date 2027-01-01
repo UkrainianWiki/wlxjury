@@ -222,7 +222,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       emptyDb("fw_gen")
       flyway("fw_gen", production.copy(target = Some("70"))).migrate()
       Files.write(fixture, dump("fw_gen").getBytes(StandardCharsets.UTF_8))
-      freshSchema must not(beEmpty)
+      freshSchema must not(beEmpty[String])
       Files.write(oldFreshDump, dump("fw_fresh").getBytes(StandardCharsets.UTF_8))
       history("fw_gen").last must startWith(s"${versions.indexOf("70") + 1} | 70 |")
     }
@@ -230,7 +230,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
 
   "a fresh database" should {
     "run every migration from V1, without a baseline" in {
-      freshSchema must not(beEmpty)
+      freshSchema must not(beEmpty[String])
       val h = history("fw_fresh")
       h.map(_.split(" \\| ")(1)) === versions
       h.map(_.split(" \\| ")(3)).distinct === List("SQL")
@@ -300,7 +300,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         Files.createDirectories(dir)
         Files.write(dir.resolve("V103__Reserved_round_status.sql"), "DO 0;\n".getBytes(StandardCharsets.UTF_8))
         val withV103 = production.copy(locations = Seq(Migrations.DefaultLocation, s"filesystem:$dir"))
-        freshSchema must not(beEmpty) // fw_fresh: every migration, V104 and later among them
+        freshSchema must not(beEmpty[String]) // fw_fresh: every migration, V104 and later among them
         val before = history("fw_fresh")
         (flyway("fw_fresh", withV103).validate() must throwA[FlywayValidateException](message = "103")) and
           (flyway("fw_fresh", withV103).migrate() must throwA[FlywayValidateException]) and

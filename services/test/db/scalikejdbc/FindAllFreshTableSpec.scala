@@ -16,23 +16,23 @@ class FindAllFreshTableSpec extends RollbackDbSpec with SerialGroup with CleanTa
 
   "findAll() on a fresh table" should {
 
-    "be empty for rounds" in new AutoRollbackDb {
+    "be empty for rounds" in AutoRollbackDb { implicit session =>
       roundDao.findAll().size === 0
     }
 
-    "be empty for files" in new AutoRollbackDb {
+    "be empty for files" in AutoRollbackDb { implicit session =>
       imageDao.findAll() === Nil
     }
 
-    "be empty for accounts" in new AutoRollbackDb {
+    "be empty for accounts" in AutoRollbackDb { implicit session =>
       userDao.findAll() must beEmpty
     }
 
-    "be empty for votes" in new AutoRollbackDb {
+    "be empty for votes" in AutoRollbackDb { implicit session =>
       selectionDao.findAll() === Nil
     }
 
-    "be empty for contests" in new AutoRollbackDb {
+    "be empty for contests" in AutoRollbackDb { implicit session =>
       contestDao.findAll() === Nil
     }
   }

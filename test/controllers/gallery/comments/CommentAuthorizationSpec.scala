@@ -147,7 +147,7 @@ class CommentAuthorizationSpec extends ScopedAppDbSpec {
           status(json) === FORBIDDEN
           (contentAsJson(json) \ "error").as[String] === "forbidden"
           val reference = (contentAsJson(json) \ "reference").as[String]
-          reference must not(beEmpty)
+          reference must not(beEmpty[String])
           // logged with the round, the reason and the reference the user sees
           log.count(line =>
             line.contains("round_stopped") && line.contains(reference) &&

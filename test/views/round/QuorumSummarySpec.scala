@@ -137,7 +137,7 @@ class QuorumSummarySpec extends Specification {
         RoundQuorum.plan(Seq(Bucket(f(2, rated = 2), 10)), 2, 1, 3))
       foreach(langs) { l =>
         foreach(plans.flatMap(texts(_, l))) { t =>
-          (t aka l must not(beEmpty)) and (t must not(contain("{"))) and (t must not(contain("''")))
+          (t aka l must not(beEmpty[String])) and (t must not(contain("{"))) and (t must not(contain("''")))
         }
       } and ((texts(q02, "uk")(1) must beMatching("(?s).*1.561.*")) and
         (texts(q02, "ru")(3) must contain("8–13"))).toResult

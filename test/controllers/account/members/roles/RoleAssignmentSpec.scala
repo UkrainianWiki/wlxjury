@@ -10,7 +10,7 @@ import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import play.api.Application
 import play.api.i18n.Messages
 import play.api.i18n.{Lang, MessagesImpl}
@@ -33,7 +33,7 @@ import scala.util.Try
   * 400 that writes nothing, for their own account, another member and a new or existing
   * account; a stored bad role grants nothing.
   */
-class RoleAssignmentSpec extends AppDbSpec with Mockito with SerialGroup {
+class RoleAssignmentSpec extends AppDbSpec with IdiomaticMockito with ArgumentMatchersSugar with SerialGroup {
   override protected def serialReason: String =
     "runs DDL or locks tables"
 

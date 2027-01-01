@@ -50,7 +50,7 @@ class JurorImagesSpec extends ScopedRollbackDbSpec {
 
   "juror large view" should {
 
-    "no images" in new AutoRollbackDb {
+    "no images" in AutoRollbackDb { implicit session =>
       val (contest, round, user) = setUp()
       def query(): SelectionQuery = ImageDbNew.SelectionQuery(
         userId = user.id,
@@ -59,7 +59,7 @@ class JurorImagesSpec extends ScopedRollbackDbSpec {
       query().imageRank(1) === 0
     }
 
-    "1 image" in new AutoRollbackDb {
+    "1 image" in AutoRollbackDb { implicit session =>
       val (contest, round, user) = setUp()
       val images = createImages(1, contest.getId)
       createSelection(images, user, round)
@@ -74,7 +74,7 @@ class JurorImagesSpec extends ScopedRollbackDbSpec {
       query().imageRank(404L) === 0 // a file not in the round
     }
 
-    "2 images" in new AutoRollbackDb {
+    "2 images" in AutoRollbackDb { implicit session =>
       val (contest, round, user) = setUp()
       val images = createImages(2, contest.getId)
       createSelection(images, user, round)
@@ -91,7 +91,7 @@ class JurorImagesSpec extends ScopedRollbackDbSpec {
   }
 
   "juror" should {
-    "see assigned images in binary round" in new AutoRollbackDb {
+    "see assigned images in binary round" in AutoRollbackDb { implicit session =>
       val (contest, round, user) = setUp(rates = Round.binaryRound)
       val images = createImages(6, contest.getId)
       val slice = images.slice(0, 3)
@@ -111,7 +111,7 @@ class JurorImagesSpec extends ScopedRollbackDbSpec {
       }
     }
 
-    "see images filtered by rate in binary round" in new AutoRollbackDb {
+    "see images filtered by rate in binary round" in AutoRollbackDb { implicit session =>
       val (contest, round, user) = setUp(rates = Round.binaryRound)
       val images = createImages(6, contest.getId)
 
@@ -147,7 +147,7 @@ class JurorImagesSpec extends ScopedRollbackDbSpec {
       }
     }
 
-    "see images ordered by rate in binary round" in new AutoRollbackDb {
+    "see images ordered by rate in binary round" in AutoRollbackDb { implicit session =>
       val (contest, round, user) = setUp(rates = Round.binaryRound)
       val images = createImages(3, contest.getId)
 
@@ -175,7 +175,7 @@ class JurorImagesSpec extends ScopedRollbackDbSpec {
       }
     }
 
-    "see images ordered by rate in rated round" in new AutoRollbackDb {
+    "see images ordered by rate in rated round" in AutoRollbackDb { implicit session =>
       val (contest, round, user) = setUp(rates = Round.ratesById(10))
       val images = createImages(6, contest.getId)
 
@@ -203,7 +203,7 @@ class JurorImagesSpec extends ScopedRollbackDbSpec {
   }
 
   "organizer" should {
-    "see rating by selection" in new AutoRollbackDb {
+    "see rating by selection" in AutoRollbackDb { implicit session =>
       val (contest, round, user) = setUp(rates = Round.binaryRound)
       implicit val implicitContest: ContestJury = contest
       val images = createImages(10, contest.getId)
@@ -251,7 +251,7 @@ class JurorImagesSpec extends ScopedRollbackDbSpec {
       }
     }
 
-    "see details by selection rejected not accounted" in new AutoRollbackDb {
+    "see details by selection rejected not accounted" in AutoRollbackDb { implicit session =>
       val (contest, round, _) = setUp(rates = Round.binaryRound)
       implicit val implicitContest: ContestJury = contest
       val images = createImages(2, contest.getId)
@@ -285,7 +285,7 @@ class JurorImagesSpec extends ScopedRollbackDbSpec {
       result.map(_.rate) === Seq(1, 0)
     }
 
-    "see approvals apart from rejections" in new AutoRollbackDb {
+    "see approvals apart from rejections" in AutoRollbackDb { implicit session =>
       val (contest, round, _) = setUp(rates = Round.binaryRound)
       implicit val implicitContest: ContestJury = contest
       val images = createImages(2, contest.getId)
@@ -313,7 +313,7 @@ class JurorImagesSpec extends ScopedRollbackDbSpec {
       untallied.head.rejections must throwAn[IllegalArgumentException](message = "grouped row without tally")
     }
 
-    "see details by selection" in new AutoRollbackDb {
+    "see details by selection" in AutoRollbackDb { implicit session =>
       val (contest, round, user) = setUp(rates = Round.binaryRound)
       implicit val implicitContest: ContestJury = contest
       val images = createImages(10, contest.getId)

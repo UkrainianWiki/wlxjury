@@ -540,7 +540,8 @@ class RoundRulesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with Ro
               s"${who.name}: h2s")
         }
         val setUp = doc(app, a.admin, rules(ready))
-        (seen.flatten must beEmpty) and (setUp.select("form#round-form").attr("action") === "/admin/rounds/save") and
+        (seen.flatten[String] must beEmpty) and (setUp.select("form#round-form").attr(
+          "action") === "/admin/rounds/save") and
           (setUp.select("#round-frame form[action^=/admin/rounds/save]").size === 1) and
           (setUp.select("input[name=section]").size === 0)
       }
@@ -960,7 +961,7 @@ class RoundRulesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with Ro
           Seq("section" -> "coi", "name" -> "Json"),
           Seq("section" -> "new-files", "name" -> "Json", "excludeCoi" -> "true"))
         val seen = for ((phase, body) <-
-            Seq(Phase.Stopped, Phase.Open).flatMap(p => bodies.map(p -> _)) :+ (Phase.Ready -> bodies.head)) yield {
+              Seq(Phase.Stopped, Phase.Open).flatMap(p => bodies.map(p -> _)) :+ (Phase.Ready -> bodies.head)) yield {
           val id = roundIn(c, phase).getId
           if (body.contains("section" -> "coi"))
             SQL(s"UPDATE round SET exclude_coi = 1, created_at = created_at WHERE id = $id").update.apply()
@@ -1030,7 +1031,8 @@ class RoundRulesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with Ro
           Option(d.selectFirst(s"$scope [data-to-contest-confirm=extrasToContest]"))
         val `given` = doc(app, admin, rules(roundIn(c, Phase.Stopped)))
         val setUp = doc(app, admin, rules(roundIn(c, Phase.Ready)))
-        (confirm(`given`, "#round-rules-new-files-form").map(_.hasAttr("data-to-contest-unless")) must beSome(false)) and
+        (confirm(`given`, "#round-rules-new-files-form").map(_.hasAttr("data-to-contest-unless")) must beSome(
+          false)) and
           (confirm(`given`, "#round-rules-new-files-form").map(_.attr("data-to-contest-list")) must beSome(
             "fileList")) and
           (confirm(setUp, "form#round-form").map(_.attr("data-to-contest-unless")) must beSome(

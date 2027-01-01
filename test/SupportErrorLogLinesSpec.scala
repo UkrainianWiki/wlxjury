@@ -38,7 +38,7 @@ class SupportErrorLogLinesSpec extends ScopedAppDbSpec {
         csrfSignedIn must contain(
           s"signedIn=true accountId=${admin.getId} contestId=${contest.getId} accountFrom=user message=")
         csrfSignedOut must contain("signedIn=false accountId=- contestId=- accountFrom=none message=")
-        forall(logs.values.flatten)(_ must not(contain(admin.email)))
+        forall(logs.values.flatten[String])(_ must contain(admin.email).not)
       }
     }
 

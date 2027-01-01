@@ -149,7 +149,7 @@ class RetireAccountSpec extends ScopedAppDbSpec with AccountTestSupport {
           Some(edited.getId.toString)) must
           beNone
         // the conflict-of-interest filter: its wiki account gone, the added one's in
-        CoiMembers.forContest(c).keySet must not(contain(CoiMembers.normalize(oldName)))
+        CoiMembers.forContest(c).keySet must not(contain(beEqualTo(CoiMembers.normalize(oldName))))
         CoiMembers.forContest(c).keySet must contain(CoiMembers.normalize(sharedWiki))
         // listed nowhere: the contest's users, root's all users, the search, the wiki account check
         User.findByContest(c).map(_.getId) must not(contain(edited.getId))

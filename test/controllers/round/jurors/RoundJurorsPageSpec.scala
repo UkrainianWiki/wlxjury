@@ -434,7 +434,7 @@ class RoundJurorsPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with R
         Round.setActiveOutcome(open.getId, active = false, c.admin.id)
         val stopped = page(app, c.adminJuror, open)
         whileOpen and whileHeld and
-          (cells(stopped, "td.juror-selected") must not(contain("—"))) and
+          (cells(stopped, "td.juror-selected") must not(contain(beEqualTo("—")))) and
           (cells(stopped, "td.juror-selected").exists(_.contains("1")) must beTrue) and
           (cells(stopped, "td.juror-rejected").exists(_.contains("1")) must beTrue) and
           (links(stopped, c.jurors.head.getId) must be_>(0)) and (links(stopped, 0) must be_>(0)) and

@@ -88,7 +88,7 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
               s"${who.name}: $what answers $ans"
           }
         }
-        (seen.flatten must beEmpty) and
+        (seen.flatten[String] must beEmpty) and
           (RoundReviewController.Tabs === Seq("in", "deleted", "dq")) and
           // not by seeing nothing: the page as the review page was, its tiles and its tabs
           (contentAsString(get(app, a.organizer, files(r))) must contain("id=\"round-review-tab-deleted\""))
@@ -608,7 +608,7 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
             )("on Round info")
           ).flatten.map(p => s"${phase.id}: $p")
         }
-        seen.flatten must beEmpty
+        seen.flatten[String] must beEmpty
       }
     }
 

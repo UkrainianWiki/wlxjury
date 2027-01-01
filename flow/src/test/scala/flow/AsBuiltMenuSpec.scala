@@ -47,7 +47,7 @@ class AsBuiltMenuSpec extends Specification {
           case l: Link if l.shown.viewers.exists(_(viewer)) && l.shown.phases.exists(_(phase)) => l.to
         }.toSet
         walked = m.walked(phase) && m.walkedBy(viewer)
-        rule = RoundMenuRule.of(phase, viewer).toSeq.flatten.collect {
+        rule = RoundMenuRule.of(phase, viewer).getOrElse(Nil).collect {
           case (tab, TabState.Open) if target(tab, viewer) != page => target(tab, viewer)
         }.toSet
         expected = if (walked) rule else Set.empty[PageId]
@@ -91,7 +91,7 @@ class AsBuiltMenuSpec extends Specification {
         if m.walked(phase) && m.walkedBy(viewer) && rounds.viewers(viewer)
         seen = (l: Link) => l.shown.viewers.exists(_(viewer)) && l.shown.phases.exists(_(phase))
         listed = links("round-tab-").filter(seen).map(_.to).toSet
-        rule = RoundMenuRule.of(phase, viewer).toSeq.flatten.collect { case (tab, TabState.Open) =>
+        rule = RoundMenuRule.of(phase, viewer).getOrElse(Nil).collect { case (tab, TabState.Open) =>
           target(tab, viewer)
         }.toSet
         named = links("round-name-link").filter(seen).map(_.to)

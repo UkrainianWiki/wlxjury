@@ -6,7 +6,7 @@ import db.scalikejdbc.{User, UserContestJdbc}
 import modules.SignInExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import play.api.Application
 import play.api.i18n.Messages
 import play.api.i18n.{Lang, MessagesApi}
@@ -26,7 +26,8 @@ import scala.concurrent.Future
 /** The login controller through the app. The login page of an installation without accounts:
   * [[LoginEmptyDatabaseSpec]].
   */
-class LoginControllerSpec extends ScopedAppDbSpec with Results with Mockito with LoginControllers {
+class LoginControllerSpec extends ScopedAppDbSpec with Results with IdiomaticMockito with ArgumentMatchersSugar
+    with LoginControllers {
 
   /** The start page in the session a sign-in made: a sign-in always redirects (303) to it, or to
     * its returnTo, never answering its POST with a page (a reload posted it again).

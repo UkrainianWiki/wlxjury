@@ -777,7 +777,7 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
             Option(dq.getElementById(e.attr("aria-labelledby"))).map(_.text).getOrElse("")).toSeq ===
             Seq("Conflicts of interest in the round", "Their files")) and
           (dq.select("h2").asScala.map(e => HelpLinksCheck.visibleText(e)).toSeq must not(
-            contain("Disqualified files and conflicts of interest"))) and
+            contain(beEqualTo("Disqualified files and conflicts of interest")))) and
           (stat.select("#round-conflicts-link a").text === name) and
           (stat.select("#round-conflicts-link a").attr("href") === tab(r)) and
           // the In tab's count of conflicts of interest opens their section; the Disqualified tab has none (its section)
@@ -1618,13 +1618,13 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
           (boxes.map(_.attr("value").toLong) === people.map(_._1)) and forall(boxes)(
             _.hasAttr("checked") must beTrue) and
           // each box named by its person's name, a visible label
-          forall(boxes)(b => d.select(s"label[for=${b.id}]").text must not(beEmpty)) and
+          forall(boxes)(b => d.select(s"label[for=${b.id}]").text must not(beEmpty[String])) and
           (d.select(
             "form#coi-disqualify button[type=submit]").text === "Disqualify the files of the ticked people (242 files)") and
           (d.select("#coi-matches tbody tr").size === 100) and (d.select("#coi-matches input").size === 0) and
           (d.select(s"tr[data-coi-match=${c.start}] td").last.text === s"${fx.board} — Board") and
-          (pages.map(_.size) === Seq(100, 100, 42)) and (pages.flatten.sorted === c.conflicts) and
-          (people.map(_._2.last.toInt).sum === pages.flatten.size) and
+          (pages.map(_.size) === Seq(100, 100, 42)) and (pages.flatten[Long].sorted === c.conflicts) and
+          (people.map(_._2.last.toInt).sum === pages.flatten[Long].size) and
           (past === pages(2)) and
           (o.select("#coi-people tbody tr").size === 3) and (o.select(
             "#coi-people input, #coi-matches input").size === 0) and
@@ -1751,7 +1751,7 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
         val endedLanded = sent(app, Some(fx.email("admin")), requalify(r), "ended" -> "true", "coiPage" -> "2",
           "dqPage" -> "2", "status" -> "active")
         (coiPager.size === 1) and (dqPager.size === 1) and
-          (coiPager.attr("aria-label") must not(beEmpty)) and
+          (coiPager.attr("aria-label") must not(beEmpty[String])) and
           (coiPager.attr("aria-label") !== dqPager.attr("aria-label")) and
           // beside their tables, after each one
           (d.select("div:has(#coi-matches) + nav#coi-matches-pager").size === 1) and

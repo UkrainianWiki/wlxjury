@@ -72,7 +72,7 @@ object PoolPeak {
     val at = site()
     // the counts and the holders change under the lock that takes a peak's snapshot, so a peak's holders are the
     // ones its sum counted; their stacks are read after, outside it
-    val (id, peak) = synchronized {
+    val (id, peak) = PoolPeak.synchronized {
       val id = borrows.incrementAndGet()
       holders.put(id, (thread, at))
       val k = kind(thread.getName)
@@ -95,7 +95,7 @@ object PoolPeak {
         val gone = if (holders.containsKey(hid)) "" else " (closed meanwhile)"
         s"${kind(t.getName)}${if (gone.isEmpty) state else gone} borrowed at $at"
       }.sorted.mkString("; ")
-      synchronized { if (allPeak.get == all) wherePeak = where }
+      PoolPeak.synchronized { if (allPeak.get == all) wherePeak = where }
     }
     id
   }

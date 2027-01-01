@@ -268,7 +268,7 @@ object LogCapture {
 
     /** The filter and its listener in the logger context, under the lock a Play app's reconfiguration holds. */
     private def install(): Unit = {
-      val ctx = context()
+      val ctx = loggerContext()
       ctx.synchronized {
         if (!ctx.getCopyOfListenerList.contains(Reattach)) ctx.addListener(Reattach)
         attach(ctx)
@@ -278,7 +278,7 @@ object LogCapture {
     /** Logback's context, once SLF4J has started: while another thread starts it (the first capture of a JVM, opened
       * on two threads at once), SLF4J answers with a stand-in factory, so this waits for the context, at most 10 s.
       */
-    private def context(): LoggerContext = {
+    private def loggerContext(): LoggerContext = {
       val deadline = System.nanoTime + TimeUnit.SECONDS.toNanos(10)
       @tailrec def await(): LoggerContext = LoggerFactory.getILoggerFactory match {
         case ctx: LoggerContext                  => ctx

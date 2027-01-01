@@ -8,7 +8,7 @@ import db.scalikejdbc.StoredPassword
 import db.scalikejdbc.User
 import modules.LegacyPasswordRetirement
 import org.apache.pekko.stream.Materializer
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
@@ -21,7 +21,8 @@ import java.sql.SQLTransientException
   * period's one row, rename its table or replace every legacy hash of the database, and the retirement task's
   * lines. The examples of a legacy hash that only sign in are [[PasswordStorageSpec]]'s.
   */
-class LegacyPasswordRetirementSpec extends AppDbSpec with Mockito with PasswordStorageRequests with SerialGroup
+class LegacyPasswordRetirementSpec extends AppDbSpec with IdiomaticMockito with ArgumentMatchersSugar
+    with PasswordStorageRequests with SerialGroup
     with CleanTablesEachExample {
   override protected def serialReason: String =
     "renames the grace period's table and moves its one row, which every legacy hash's sign-in reads, and captures every thread's lines"

@@ -5,8 +5,8 @@ import com.typesafe.config.ConfigFactory
 import modules.BlockingExecutionContext
 import modules.CommonsLoginStartupCheck
 import org.apache.pekko.actor.ActorSystem
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import org.scalawiki.MwBot
-import org.specs2.mock.Mockito
 import org.specs2.specification.AfterAll
 import play.api.inject.DefaultApplicationLifecycle
 import play.api.libs.json.{JsObject, JsString, Json}
@@ -24,7 +24,8 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future, Promise}
 
-class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers with AfterAll {
+class ReadinessControllerSpec extends AppSpec with IdiomaticMockito with ArgumentMatchersSugar with JuryTestHelpers
+    with AfterAll {
   sequential
   private val system = ActorSystem("readiness-test",
     ConfigFactory.parseString("""
@@ -108,7 +109,8 @@ class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers 
       status(result) mustEqual SERVICE_UNAVAILABLE
       contentAsJson(result) mustEqual Json.obj("status" -> "unavailable")
       contentAsString(result) must not(contain("private"))
-      there was one(check).schemaVersion()
+      check.schemaVersion() wasCalled once
+      ok
     }
     "answer only the server itself, without a DB query for anyone else" in {
       val check = mock[ReadinessCheck]
@@ -120,8 +122,9 @@ class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers 
         status(result) mustEqual NOT_FOUND
         contentAsString(result) must not(contain("schemaVersion"))
       }
-      there was no(check).schemaVersion()
-      there was no(check).isolation()
+      check.schemaVersion() wasNever called
+      check.isolation() wasNever called
+      ok
     }
     "say the Commons login is not checked yet before its first check" in {
       val result = ready(new CommonsLogin(mockBot(), credentials))

@@ -31,9 +31,9 @@ object SharedPlayApp {
     val app = _app
     SharedWikimedia.registry.forgettingWith(forgetting => forgetAnswers(app, forgetting))
 
-    Runtime.getRuntime.addShutdownHook(new Thread(() => {
-      Try(Await.result(_app.stop(), 30.seconds))
-    }))
+    Runtime.getRuntime.addShutdownHook(new Thread((() => {
+          Try(Await.result(_app.stop(), 30.seconds))
+        }): Runnable))
 
     true
   }

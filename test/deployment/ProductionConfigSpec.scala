@@ -129,7 +129,8 @@ class ProductionConfigSpec extends Specification {
     "turn the filter on, with the module that reads wlxjury.allowedHosts" in {
       val config = releaseConfig()
       config.getStringList("play.filters.enabled").asScala must contain("play.filters.hosts.AllowedHostsFilter")
-      config.getStringList("play.filters.disabled").asScala must not(contain("play.filters.hosts.AllowedHostsFilter"))
+      config.getStringList("play.filters.disabled").asScala must not(
+        contain(beEqualTo("play.filters.hosts.AllowedHostsFilter")))
       config.getStringList("play.modules.enabled").asScala must contain("modules.AllowedHostsModule")
       config.getStringList("play.modules.disabled").asScala must contain("play.filters.hosts.AllowedHostsModule")
     }
@@ -252,8 +253,8 @@ class ProductionConfigSpec extends Specification {
         "db.scalikejdbc.MapperColumns" -> "INFO", "play.filters.hosts.AllowedHostsFilter" -> "ERROR",
         "play.filters.CSRF" -> "ERROR",
         "org.mariadb.jdbc" -> "ERROR")
-      levels.values.toSeq must not(contain("DEBUG"))
-      levels.values.toSeq must not(contain("TRACE"))
+      levels.values.toSeq must not(contain(beEqualTo("DEBUG")))
+      levels.values.toSeq must not(contain(beEqualTo("TRACE")))
     }
 
     "enable the support diagnostics' INFO loggers, and keep round.counts at WARN (D-0b)" in {

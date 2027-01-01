@@ -4,7 +4,7 @@ package account.signin
 import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.PoolTxRunner
 import modules.SignInExecutionContext
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import play.api.Application
 import play.api.mvc.ControllerComponents
 import play.api.test.Helpers
@@ -14,7 +14,7 @@ import testkit.AppDbSpecBase
 /** The login controllers of [[LoginControllerSpec]] and [[LoginEmptyDatabaseSpec]]: on stubbed components, or with
   * the app's messages for the pages' text; the user service's mailer a mock.
   */
-trait LoginControllers { this: AppDbSpecBase with Mockito =>
+trait LoginControllers { this: AppDbSpecBase with IdiomaticMockito with ArgumentMatchersSugar =>
 
   protected def userService(implicit app: Application) =
     new UserService(mock[SMTPOrWikiMail], app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner,

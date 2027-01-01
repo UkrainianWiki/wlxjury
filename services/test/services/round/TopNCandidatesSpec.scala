@@ -101,7 +101,7 @@ class TopNCandidatesSpec extends Specification {
 
     "not list a gap below 5% of the range" in {
       val r = ratedResult(Window.main, 100, 9, 8.9, 8.8, 7.0, 6.9, 6.8, 6.7, 6.6, 6.5, 6.4, 6.3)
-      (keysOf(r, 3) must not(contain(DropKey))) and (keysOf(r, 3) must not(contain(LargestDropKey)))
+      (keysOf(r, 3) must not(contain(beEqualTo(DropKey)))) and (keysOf(r, 3) must not(contain(beEqualTo(LargestDropKey))))
     }
 
     "keep all candidates and the largest drops, at most six, by N" in {
@@ -151,7 +151,7 @@ class TopNCandidatesSpec extends Specification {
 
     "not apply to a main round" in {
       val r = ratedResult(Window.main, 10, Seq(9.0, 8.8, 8.6) ++ (1 to 25).map(i => 8.0 - i * 0.2): _*)
-      r.candidates.flatMap(_.reasons).map(_.key) must not(contain(CloseToBestKey))
+      r.candidates.flatMap(_.reasons).map(_.key) must not(contain(beEqualTo(CloseToBestKey)))
     }
   }
 

@@ -234,7 +234,7 @@ class CriteriaResultsViewSpec extends AppSpec {
     "write the averaged score once, its denominator under it" in {
       val doc = render(plain, files)
       val number = doc.getElementById("rate-number").text()
-      (number must not(beEmpty)) and
+      (number must not(beEmpty[String])) and
         (doc.select(".wlx-overall-rate").text() === "(29 / 2 jurors)") and
         (doc.select(".wlx-overall-rate").text() must not(startWith(number)))
     }
@@ -244,7 +244,8 @@ class CriteriaResultsViewSpec extends AppSpec {
     }
     "have no line under the number for a file of one juror" in {
       val doc = render(plain, Seq(one))
-      (doc.getElementById("rate-number").text() must not(beEmpty)) and (doc.select(".wlx-overall-rate").size === 0)
+      (doc.getElementById("rate-number").text() must not(beEmpty[String])) and (doc.select(
+        ".wlx-overall-rate").size === 0)
     }
     "write a criteria round's stars once, the sum and its jurors under them" in {
       val doc = Jsoup.parse(contentAsString(views.html.large.large(juror.copy(roles = Set("organizer")),

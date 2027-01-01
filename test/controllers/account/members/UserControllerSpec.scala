@@ -3,12 +3,12 @@ package account.members
 
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{PasswordUse, PlayTestDb, User}
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppSpec
 import ua.org.wikimedia.wlx.jury.ContestJury
 
-class UserControllerSpec extends AppSpec with PlayTestDb with Mockito {
+class UserControllerSpec extends AppSpec with PlayTestDb with IdiomaticMockito with ArgumentMatchersSugar {
 
   private val sender = User("Admin User", "email@server.com", None, contestId = None)
 

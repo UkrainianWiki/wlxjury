@@ -17,7 +17,7 @@ class UserContestSpec extends ScopedRollbackDbSpec {
     TestData.createAccountIn(User(fullname, email, password = Some("hash"))).getId
 
   "UserContestJdbc" should {
-    "create and find membership" in new AutoRollbackDb {
+    "create and find membership" in AutoRollbackDb { implicit session =>
       val contest = newContest()
       val userId = insertUser("Alice", Unique.email("alice"))
       UserContestJdbc.createMembership(userId, contest.getId, "jury")
@@ -27,7 +27,7 @@ class UserContestSpec extends ScopedRollbackDbSpec {
       memberships.map(_.contestId) === Seq(contest.getId)
     }
 
-    "find by contest" in new AutoRollbackDb {
+    "find by contest" in AutoRollbackDb { implicit session =>
       val contest = newContest()
       val userId1 = insertUser("Bob", Unique.email("bob"))
       val userId2 = insertUser("Carol", Unique.email("carol"))
@@ -38,7 +38,7 @@ class UserContestSpec extends ScopedRollbackDbSpec {
       memberships.map(_.userId).sorted === Seq(userId1, userId2).sorted
     }
 
-    "not change the role of an existing member" in new AutoRollbackDb {
+    "not change the role of an existing member" in AutoRollbackDb { implicit session =>
       val contestId = newContest().getId
       val userId = insertUser("Frank", Unique.email("frank"))
       UserContestJdbc.createMembership(userId, contestId, "admin") === true
@@ -47,7 +47,7 @@ class UserContestSpec extends ScopedRollbackDbSpec {
       UserContestJdbc.find(userId, contestId).map(_.role) === Some("admin")
     }
 
-    "find the latest contest first" in new AutoRollbackDb {
+    "find the latest contest first" in AutoRollbackDb { implicit session =>
       val Seq(earlier, later) = newContests(2).map(_.getId)
       val userId = insertUser("Gina", Unique.email("gina"))
       UserContestJdbc.createMembership(userId, earlier, "jury")
@@ -58,7 +58,7 @@ class UserContestSpec extends ScopedRollbackDbSpec {
           Seq((later, Set("organizer")), (earlier, Set("jury"))))
     }
 
-    "refuse to store anything but one contest role" in new AutoRollbackDb {
+    "refuse to store anything but one contest role" in AutoRollbackDb { implicit session =>
       val contestId = newContest().getId
       val userId = insertUser("Hal", Unique.email("hal"))
       UserContestSpec.badRoles.foreach { role =>
@@ -73,7 +73,7 @@ class UserContestSpec extends ScopedRollbackDbSpec {
       UserContestJdbc.find(userId, contestId).map(_.role) === Some("jury")
     }
 
-    "not create a user with a membership role that is not a contest role" in new AutoRollbackDb {
+    "not create a user with a membership role that is not a contest role" in AutoRollbackDb { implicit session =>
       val contestId = newContest().getId
       val email = Unique.email("ivy")
       UserContestSpec.badRoles.filterNot(r => r == User.ROOT_ROLE || r.startsWith(User.USER_ID_PREFIX)).foreach {
@@ -85,7 +85,7 @@ class UserContestSpec extends ScopedRollbackDbSpec {
       UserContestJdbc.findByContest(contestId) === Nil
     }
 
-    "update role" in new AutoRollbackDb {
+    "update role" in AutoRollbackDb { implicit session =>
       val contest = newContest()
       val userId = insertUser("Dave", Unique.email("dave"))
       UserContestJdbc.createMembership(userId, contest.getId, "jury")
@@ -94,7 +94,7 @@ class UserContestSpec extends ScopedRollbackDbSpec {
       UserContestJdbc.findByUser(userId).map(_.role) === Seq("organizer")
     }
 
-    "delete membership" in new AutoRollbackDb {
+    "delete membership" in AutoRollbackDb { implicit session =>
       val contest = newContest()
       val userId = insertUser("Eve", Unique.email("eve"))
       UserContestJdbc.createMembership(userId, contest.getId, "jury")
@@ -112,7 +112,7 @@ class UserContestSpec extends ScopedRollbackDbSpec {
       RoleAllowlistMigration.constraintExists() must beTrue
     }
 
-    "hold every one of User.ContestRoles" in new AutoRollbackDb {
+    "hold every one of User.ContestRoles" in AutoRollbackDb { implicit session =>
       val contestId = newContest().getId
       val users =
         User.ContestRoles.toSeq.zipWithIndex.map { case (_, i) => insertUser(s"user$i", Unique.email(s"user$i")) }
@@ -123,7 +123,7 @@ class UserContestSpec extends ScopedRollbackDbSpec {
         User.ContestRoles
     }
 
-    "refuse every other value on insert and on update" in new AutoRollbackDb {
+    "refuse every other value on insert and on update" in AutoRollbackDb { implicit session =>
       val contestId = newContest().getId
       val user = insertUser("Ivo", Unique.email("ivo"))
       val refused = UserContestSpec.badRoles.filter { role =>

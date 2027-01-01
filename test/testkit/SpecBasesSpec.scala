@@ -33,7 +33,7 @@ class SpecBasesSpec extends Specification {
         "RollbackDbSpecBase" -> "mixes in TestDb",
         "AppDbSpecBase" -> "mixes in PlayTestDb"
       ))
-      SpecBasesSpec.dbTraits(sources) must contain(allOf("TestDb", "PlayTestDb", "AutoRollbackDb"))
+      SpecBasesSpec.dbTraits(sources) must contain(allOf("TestDb", "PlayTestDb"))
       SpecBasesSpec.headers(sources).count(_.raw) must beGreaterThan(100)
     }
 

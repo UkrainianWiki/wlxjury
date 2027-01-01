@@ -119,7 +119,7 @@ class RoundImagesReviewSpec extends ScopedAppDbSpec {
           (status(get(app, fx.email("admin"), review(99999L))) === NOT_FOUND) and
           (status(get(app, fx.email("admin"), review(r) + "?tab=nope")) === NOT_FOUND) and
           (status(signedOut) === SEE_OTHER) and
-          (redirectLocation(signedOut) must beSome.which(_.contains("returnTo"))) and
+          (redirectLocation(signedOut) must beSome[String].which(_.contains("returnTo"))) and
           (status(signedOutScript) === UNAUTHORIZED)
       }
     }

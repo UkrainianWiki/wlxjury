@@ -286,7 +286,7 @@ class RoundRebalanceJobLockSpec extends DbSpec with RoundRebalanceJobFixture wit
       val pagesBefore = perPage(r)
       val juror = User.findInContest(js.head.getId, round.contestId).get
       val seen = mutable.Buffer.empty[((Boolean, Int, Option[Boolean], String), Boolean, Boolean, Boolean, Boolean)]
-      val h = new LockRebalance(chunkRows = 3) {
+      val h: LockRebalance = new LockRebalance(chunkRows = 3) {
         // read on other connections while a step moves rows: the round frozen, still stopped
         override protected def afterMove(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
           if (seen.isEmpty) seen += jurorsView(r, juror)

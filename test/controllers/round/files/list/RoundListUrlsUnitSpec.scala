@@ -138,7 +138,8 @@ class RoundListUrlsUnitSpec extends Specification {
 
     "lead each to its page by the reverse route, for every view, viewer and region, and carry nothing else" in {
       val seen = for (l <- lists; (name, url) <- urls(l)) yield problems(name, url, l)
-      (lists.map(_.view).distinct must haveSize(GalleryView.all.size)) and (seen.flatten.distinct.take(5) === Nil)
+      (lists.map(_.view).distinct must haveSize(GalleryView.all.size)) and (seen.flatten[String].distinct.take(
+        5) === Nil)
     }
 
     "carry the whole list, which the page reads back as it was" in {

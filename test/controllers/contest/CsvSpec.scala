@@ -78,7 +78,8 @@ class CsvSpec extends Specification {
         (rows.last === Csv.WorstMarkLegend) and
         // the legend names the form the cells have, and no glyph; no ";" or "," in a score cell,
         // which a spreadsheet whose list separator is ";" would split
-        (rows.last(1) must contain("\"— worst marks: n\"")) and (rows.flatten.mkString must not(contain("✗"))) and
+        (rows.last(1) must contain("\"— worst marks: n\"")) and (rows.flatten[String].mkString must not(
+          contain("✗"))) and
         (rows.drop(1).dropRight(1).map(_(2)).forall(c => !c.contains(";") && !c.contains(",")) must beTrue) and
         (Csv.exportRates(Seq(clean), jurors, ratedRound(10)).size === 2)
     }

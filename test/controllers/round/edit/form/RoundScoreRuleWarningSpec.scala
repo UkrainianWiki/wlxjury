@@ -113,7 +113,7 @@ class RoundScoreRuleWarningSpec extends ScopedAppDbSpec {
           (doc.getElementById("averageRule") must not(beNull)) and
             (doc.getElementById("averageRule_warning_row") must beNull) and
             (doc.getElementById("averageRule").attr("aria-describedby").split(" ").toSeq must
-              not(contain("averageRule_warning")))
+              not(contain(beEqualTo("averageRule_warning"))))
         (newForm.select("select#averageRule, #averageRule_warning_row").size === 0) and
           absent(editPage(app, f, unrated)) and absent(editPage(app, f, worstOnly)) and
           // a yes/no round has no score rule

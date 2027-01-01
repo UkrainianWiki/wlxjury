@@ -13,8 +13,9 @@ class UniqueSpec extends Specification {
 
     "be the local part, a suffix and the domain, never the same twice, also from threads at once" in {
       implicit val ec: ExecutionContext = ExecutionContext.global
-      val emails = Await.result(Future.sequence((1 to 8).map(_ => Future((1 to 500).map(_ => Unique.email("admin"))))),
-        10.seconds).flatten
+      val emails: IndexedSeq[String] =
+        Await.result(Future.sequence((1 to 8).map(_ => Future((1 to 500).map(_ => Unique.email("admin"))))),
+          10.seconds).flatten
       (emails.distinct.size === 4000) and
         (emails must contain(beMatching("""admin-\d+@example\.com""")).forall) and
         (Unique.email("k", "example.org") must beMatching("""k-\d+@example\.org"""))

@@ -3,7 +3,7 @@ package account.signin
 
 import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.User
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import play.api.i18n.{Lang, MessagesImpl}
 import play.api.test._
 import scalikejdbc._
@@ -13,7 +13,8 @@ import testkit.{AppDbSpec, LogCapture, PasswordSignIns, SerialGroup, TestData, U
 /** Every way of setting a password stores a bcrypt hash, read in every account's row, and none of them puts it in
   * ScalikeJDBC's statement or failure log, read in every thread's statement lines.
   */
-class PasswordWritePathsSpec extends AppDbSpec with Mockito with PasswordStorageRequests with SerialGroup
+class PasswordWritePathsSpec extends AppDbSpec with IdiomaticMockito with ArgumentMatchersSugar
+    with PasswordStorageRequests with SerialGroup
     with CleanTablesEachExample {
   override protected def serialReason: String =
     "reads every account's stored hash and captures every thread's statements, ScalikeJDBC's logs on"

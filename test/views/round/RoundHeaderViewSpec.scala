@@ -194,7 +194,7 @@ class RoundHeaderViewSpec extends AppSpec {
         val setup = Phase.setup(phase)
         // the page's own tab: the tab of a page an origin names
         def own(tab: MenuTab) = page.origin.isDefined && tab == page.here
-        val tabs = shown.map { case (tab, state) =>
+        val tabs: Seq[String] = shown.map { case (tab, state) =>
           val e = Option(doc.getElementById(s"round-header-tab-${tab.id}"))
           val li = e.map(_.parent)
           val why = li.toSeq.flatMap(_.select(".wlx-round-header-menu-why").asScala.map(_.text))
@@ -266,7 +266,7 @@ class RoundHeaderViewSpec extends AppSpec {
             "the badge"),
           Option.when((doc.getElementById("round-header-state-after") != null) != held)("what happens next"),
           Option.when(ids.distinct.size != ids.size)(s"ids twice: ${ids.diff(ids.distinct)}"),
-          button(doc, "round-header-start-stop", "/admin/setround", Some(routes.RoundController.setRound.url),
+          button(doc, "round-header-start-stop", "/admin/setround", Some(routes.RoundController.setRound().url),
             startStop, page, label),
           // Start of a round not open (Stop of one open, or held to open again)
           Option.when(startStop == Availability.Offered && doc.select(

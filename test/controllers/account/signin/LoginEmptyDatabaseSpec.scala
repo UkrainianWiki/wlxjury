@@ -1,7 +1,7 @@
 package controllers
 package account.signin
 
-import org.specs2.mock.Mockito
+import org.mockito.{ArgumentMatchersSugar, IdiomaticMockito}
 import play.api.mvc._
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
@@ -12,7 +12,8 @@ import testkit.SerialGroup
 /** The login page of an installation without accounts, on a database without any. The rest of the login controller:
   * [[LoginControllerSpec]].
   */
-class LoginEmptyDatabaseSpec extends AppDbSpec with Results with Mockito with LoginControllers with SerialGroup
+class LoginEmptyDatabaseSpec extends AppDbSpec with Results with IdiomaticMockito with ArgumentMatchersSugar
+    with LoginControllers with SerialGroup
     with CleanTablesEachExample {
   override protected def serialReason: String =
     "empties the tables before each example (CleanTablesEachExample)"

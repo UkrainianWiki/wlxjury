@@ -134,7 +134,7 @@ class ExcludeRoundsSpec extends ScopedDbSpec {
       val count = fx.service.newFilesCount(q001.getId)
       val added = fx.service.distributeNewImages(q001.getId)
 
-      (allRegions must not(contain(NominationPrefix))) and
+      (allRegions must not(contain(beEqualTo(NominationPrefix)))) and
         (pageIds(fx.q01.getId) === Set[Long](3, 6, 9, 12, 15, 18)) and
         (created === Set[Long](1, 2, 8)) and (created === q001Files(1 to 10)) and
         (pageIds(control.getId) === Set[Long](1, 2, 3, 6, 8)) and

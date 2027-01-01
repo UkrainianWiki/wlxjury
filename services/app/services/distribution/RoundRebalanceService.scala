@@ -482,7 +482,8 @@ object RoundRebalanceService {
     */
   final case class ReassignPreview(round: Round, from: Option[JurorRow], refusal: Option[JobError],
       files: RoundReassign.JurorFiles, jury: Jury, signature: String, receivers: Seq[Long], unrated: Map[Long, Long],
-      `given`: Map[Long, Long], waiting: Long, asideGiven: Long, restarted: Seq[Long], noMembership: Set[Long] = Set.empty,
+      `given`: Map[Long, Long], waiting: Long, asideGiven: Long, restarted: Seq[Long],
+      noMembership: Set[Long] = Set.empty,
       tooFewReceivers: Boolean = false, kept: Long = 0L) {
 
     /** Files given in all (N > 0). */

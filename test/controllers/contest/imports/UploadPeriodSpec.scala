@@ -98,7 +98,7 @@ class UploadPeriodSpec extends ScopedAppDbSpec {
         def refused(fields: Seq[(String, String)], field: String) = {
           val result = save(app, Some(f.admin), f.contest.getId, fields: _*)
           (status(result) === BAD_REQUEST) and
-            (Jsoup.parse(contentAsString(result)).select(s"#${field}_error_0").text must not(beEmpty))
+            (Jsoup.parse(contentAsString(result)).select(s"#${field}_error_0").text must not(beEmpty[String]))
         }
         refused(period("2026-05-01", ""), "uploadLastDay") and
           refused(period("", "2026-05-31"), "uploadFirstDay") and
