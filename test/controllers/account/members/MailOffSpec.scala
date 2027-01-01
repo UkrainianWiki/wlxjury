@@ -337,10 +337,11 @@ class MailOffSpec extends ScopedAppDbSpec with AccountTestSupport {
         val controller = userController(new RecordingMailOff)
         val root = verifiedRoot()
         val invitee = person("Invitee", Unique.email("invitee"), ac.contest.id, verified = false, password = None)
-        val granted = post(controller.saveUser(), root, ac.contest.id,
-          saved(invitee, ac.contest.getId, "jury", "root" -> "true", "rootWas" -> "false"): _*)
+        // answered before the link is asked for
+        val granted = status(post(controller.saveUser(), root, ac.contest.id,
+          saved(invitee, ac.contest.getId, "jury", "root" -> "true", "rootWas" -> "false"): _*))
         val shared = post(controller.sharePasswordLink(invitee.getId, ac.contest.id), root, ac.contest.id)
-        (status(granted) === SEE_OTHER) and (stored(invitee).isRoot must beTrue) and (status(shared) === OK) and
+        (granted === SEE_OTHER) and (stored(invitee).isRoot must beTrue) and (status(shared) === OK) and
           (tokens(invitee).count(_.live) === 1)
     }
 

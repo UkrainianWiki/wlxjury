@@ -240,12 +240,12 @@ class OAuthChooserSpec extends ScopedAppDbSpec with Results with AccountTestSupp
         val flow = ps.get(OAuthChooserController.Flow).get
         def page(mail: RecordingMail) =
           contentAsString(applyChecked(chooser(mail).page(flow))(get("/oauth/choose", ps).withCSRFToken))
-        val off = page(mail)
+        val (on, off) = (page(new RecordingMail), page(mail))
         val asked = applyChecked(chooser(mail).choose())(
           post("/oauth/choose", ps, "flow" -> flow, "option" -> optionOf(ps, juror), "proof" -> "mail")
         )
 
-        (page(new RecordingMail) must contain("value=\"mail\"")) and (off must not(contain("value=\"mail\""))) and
+        (on must contain("value=\"mail\"")) and (off must not(contain("value=\"mail\""))) and
           (off must contain("value=\"password\"")) and (off must contain("or ask your contest admin.")) and
           (flash(asked).get(OAuthController.FlashError) === Some("oauth.choose.proof.needed.mail.off")) and
           (OAuthController.MessageKeys must contain("oauth.choose.proof.needed.mail.off")) and

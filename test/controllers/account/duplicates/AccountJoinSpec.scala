@@ -575,12 +575,13 @@ class AccountJoinSpec extends ScopedAppDbSpec with AccountTestSupport with Accou
         def page(mail: RecordingMail) = contentAsString(call(controller(mail).preview(id),
           FakeRequest(GET, s"/?account=${k.getId}&account=${j.getId}&kept=${k.getId}")
             .withSession(sessionFor(root, id): _*).withCSRFToken))
-        val off = page(new RecordingMailOff)
+        // both read before the start, which holds the accounts
+        val (on, off) = (page(new RecordingMail), page(new RecordingMailOff))
         val started = call(controller(new RecordingMailOff).start(id),
           FakeRequest(POST, "/").withSession(sessionFor(root, id): _*).withFormUrlEncodedBody(
             "kept" -> k.getId.toString, "joined" -> j.getId.toString, "signature" -> signatureOf(off, j),
             "notify" -> "true").withCSRFToken)
-        (page(new RecordingMail) must contain("name=\"notify\"")) and (off must not(contain("name=\"notify\""))) and
+        (on must contain("name=\"notify\"")) and (off must not(contain("name=\"notify\""))) and
           (status(started) === SEE_OTHER) and
           (joinJobs(k, j).map(AccountJoinHandler.paramsOf(_).mailOwners) === Seq(false))
       }
